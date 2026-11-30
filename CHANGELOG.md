@@ -22,6 +22,7 @@ When shipping a release: bump `package.json` `version`, add a section here, upda
 - Chat persist: `chat_messages.created_at` is BIGINT (unix ms), not timestamp — stop passing `Date`
 - Sector spawn: ignore legacy DB ids `L1`…`L5`; migration `024` remaps to `L*-01` and deletes bad rows (fixes quests on `sectorId=L1`)
 - Daily quest create: also set Sequelize camelCase `"createdAt"`/`"updatedAt"` (NOT NULL) — start_quest was failing silently
+- Restore server `types.ts` (Sector/GameSocket/PresenceEntry) + `UserModel` export so Docker `yarn build` typechecks
 
 ### Added
 

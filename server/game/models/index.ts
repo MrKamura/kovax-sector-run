@@ -1,5 +1,4 @@
-// Export types that are still used by the codebase
-// These are no longer Sequelize models, just TypeScript interfaces
+// Type exports used across REST / game (no Sequelize models).
 
 export type {
   PlayerAttributes,
@@ -7,18 +6,10 @@ export type {
   PlayerResources,
   MonsterProgressEntry,
   PlayerMutationState,
-} from "../game/types";
-
-export type {
   UserAttributes,
   UserCreationAttributes,
-} from "../game/types";
-
-export type {
+  UserModel,
   SessionAttributes,
   SessionCreationAttributes,
-} from "../game/types";
-
-export type {
   ChatMessage,
-} from "../game/db.service";
+} from "../game/types";

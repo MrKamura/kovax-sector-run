@@ -1,4 +1,6 @@
 import { Pool } from "pg";
+export type { ChatMessage } from "./types";
+import type { ChatMessage } from "./types";
 
 /**
  * Column naming (legacy Sequelize mix — must match live Postgres):
@@ -45,18 +47,6 @@ interface Session {
   expiresAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
-}
-
-export interface ChatMessage {
-  id: string;
-  scope: string;
-  sectorId: string | null;
-  targetUserId: number | null;
-  userId: number;
-  nickname: string;
-  text: string;
-  /** Unix ms — matches chat_messages.created_at BIGINT */
-  createdAt: number;
 }
 
 export interface Player {

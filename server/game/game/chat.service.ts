@@ -1,5 +1,6 @@
 import { CHAT_HISTORY_LIMIT } from "../config/constants";
-import { DbService, type ChatMessage } from "./db.service";
+import { DbService } from "./db.service";
+import type { ChatMessage } from "./types";
 
 export class ChatService {
   constructor(private readonly db: DbService) {}
