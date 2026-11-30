@@ -18,6 +18,7 @@ import { QuestPanel } from "./components/QuestPanel";
 import { QuestButton } from "./components/QuestButton";
 import { TournamentButton } from "./components/TournamentButton";
 import { MutationButton } from "./components/MutationButton";
+import { SectorButton } from "./components/SectorButton";
 import { QuestCompleteOverlay } from "./components/QuestCompleteOverlay";
 import { ControlHintsOverlay, PanelHintOverlay } from "./components/TutorialOverlay";
 import {
@@ -224,6 +225,7 @@ export default function Home() {
                 <TournamentButton />
                 <QuestButton />
                 <MutationButton />
+                <SectorButton />
                 <div className={styles.huntBuffs}>
                   {vengeance && vengeance.expiresAt > Date.now() && (
                     <div className={styles.vengeanceBuff} aria-label="Hunting">

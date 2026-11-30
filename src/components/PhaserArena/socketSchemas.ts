@@ -372,6 +372,11 @@ export const outgoingMessageSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("skill_teleport"), durationMs: z.number() }),
   z.object({ type: z.literal("skill_gravity_pit"), x: z.number(), y: z.number(), radius: z.number(), durationMs: z.number().optional() }),
   z.object({ type: z.literal("use_black_hole"), blackHoleId: z.string() }),
+  z.object({
+    type: z.literal("travel_lower_grade"),
+    targetGrade: z.number().optional(),
+    targetSectorId: z.string().optional(),
+  }),
   z.object({ type: z.literal("request_exit") }),
   z.object({ type: z.literal("disconnect") }),
   z.object({ type: z.literal("respawn") }),

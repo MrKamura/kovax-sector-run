@@ -27,6 +27,7 @@ Code: `server/` (game logic in `server/game/`). No DI framework — all services
 - PvP off on grade 1
 - Capacity ~20
 - New / level-1 players: always **`L1-01`** (`getSectorByLevelAndGrade(1, 1)` in gateway)
+- Free downgrade: same level, lower grade via WS `travel_lower_grade` (HUD Сектора); upgrade still needs black hole
 
 ## Presence
 
@@ -40,7 +41,11 @@ Code: `server/` (game logic in `server/game/`). No DI framework — all services
 
 ## Inbound WS (`message.type`)
 
-`update`, `player_dead`, `respawn`, `respawn_vengeance`, `use_black_hole`, `pickup_collect`, `skill_immunity`, `skill_healing`, `skill_fury`, `skill_gravity_pit`, `skill_teleport`, `enemy_hit`, `player_hit`, `start_quest`, `cancel_quest`, `asteroid_destroy`, `chat_message`, `chat_history_request`, `tournament_leaderboard`, `request_exit`, `disconnect`, `tutorial_complete`
+`update`, `player_dead`, `respawn`, `respawn_vengeance`, `use_black_hole`, `travel_lower_grade`, `pickup_collect`, `skill_immunity`, `skill_healing`, `skill_fury`, `skill_gravity_pit`, `skill_teleport`, `enemy_hit`, `player_hit`, `start_quest`, `cancel_quest`, `asteroid_destroy`, `chat_message`, `chat_history_request`, `tournament_leaderboard`, `request_exit`, `disconnect`, `tutorial_complete`
+
+### Free lower-grade travel
+
+WS `travel_lower_grade` `{ targetGrade?, targetSectorId? }`: same **level**, strictly **lower grade** (e.g. L1-05 → L1-03), no black hole. Cooldown 5 s. Higher grades still require a black hole.
 
 ## Outbound (main)
 
@@ -143,4 +148,16 @@ One completion per day/sector/type (Moscow UTC+3); cancelled quests are deleted;
 - Min player level per sector level: 1 / 25 / 50 / 75 / 100
 - Enemy level range per grade: 1–5 / 5–10 / 10–15 / 15–20 / 20–25
 - Black-hole spawn weight per grade: 1 / 0.75 / 0.5 / 0.3 / 0.15
+
+## AI bots (dev)
+
+Script: `scripts/ai-bots.ts` — 3 fake accounts that play via the same REST + `/ws` path as real clients.
+
+```bash
+yarn dev          # terminal 1
+yarn bots         # terminal 2 — default 3 bots on http://localhost:3000
+yarn bots --count 3 --base http://localhost:3000
+```
+
+Bots: register/login, nickname/ship, farm mobs, start `mob_kills` / `pvp_kills` quests, loot tokens/scrap, smash asteroids, buy/use mutations (heal/fury/immunity/teleport/gravity pit), take **PvE contact damage** via `POST /api/damage-player`, `player_dead` / `respawn` / `respawn_vengeance`, chat + tournament poll, shelter upgrade, and **sector travel** via `use_black_hole` (dwell ~40s+, then warp when level allows).
 

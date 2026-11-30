@@ -10,6 +10,7 @@
     "start": "node server/dist/bootstrap.js",
     "migrate": "node server/run-migrations.js",
     "reset-quests": "node server/reset-user-quests.js",
+    "bots": "tsx scripts/ai-bots.ts",
     "lint": "eslint"
   },
   "dependencies": {

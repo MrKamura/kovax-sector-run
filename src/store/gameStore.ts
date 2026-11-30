@@ -160,6 +160,16 @@ type GameStore = {
   /** Current sector id (set by Phaser on sector apply); used to ignore quest_progress for other sectors */
   currentSectorId: string | null;
   setCurrentSectorId: (id: string | null) => void;
+  /** Current sector meta for HUD (sectors panel / lower-grade travel) */
+  currentSectorMeta: {
+    id: string;
+    level: number;
+    grade: number;
+    name: string;
+    title?: string;
+    color: string;
+  } | null;
+  setCurrentSectorMeta: (meta: GameStore["currentSectorMeta"]) => void;
   /** Whether PvP is allowed in the current sector (false = white sector; hide PvP quest) */
   currentSectorPvpAllowed: boolean;
   setCurrentSectorPvpAllowed: (value: boolean) => void;
@@ -326,6 +336,8 @@ export const gameStore: Store<GameStore> = (() => {
   setCurrentSectorQuestInfo: (info) => set({ currentSectorQuestInfo: info }),
   currentSectorId: null,
   setCurrentSectorId: (id) => set({ currentSectorId: id }),
+  currentSectorMeta: null,
+  setCurrentSectorMeta: (meta) => set({ currentSectorMeta: meta }),
   currentSectorPvpAllowed: false,
   setCurrentSectorPvpAllowed: (value) => set({ currentSectorPvpAllowed: value }),
   questCompleteReward: null,

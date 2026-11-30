@@ -26,6 +26,8 @@ When shipping a release: bump `package.json` `version`, add a section here, upda
 
 ### Added
 
+- HUD **Сектора** (`SectorButton`): open from top-right; travel to same-level lower-grade sectors without a black hole (`travel_lower_grade` WS, 5 s cooldown; server ack `travel_lower_grade_result`)
+- AI player bots (`yarn bots` / `scripts/ai-bots.ts`): farm, mob/PvP quests, all combat skills, asteroids/scrap, chat, vengeance, shelter upgrade, black-hole sector travel; PvE damage via `/api/damage-player`
 - **Full migration infrastructure**: migration system with React/Native coexistence
 - `src/main-native.ts` - native JS entry point for full migration
 - `src/config.ts` - configuration for React vs Native mode selection

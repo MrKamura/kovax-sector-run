@@ -761,6 +761,14 @@ const createSpaceArenaScene = (
       gameStore.getState().setCurrentSectorPvpAllowed(sector.pvpAllowed ?? false);
       const level = Math.max(1, Math.min(5, sector.level ?? 1));
       const grade = Math.max(1, Math.min(5, sector.grade ?? level));
+      gameStore.getState().setCurrentSectorMeta({
+        id: sector.id,
+        level,
+        grade,
+        name: sector.name ?? sector.id,
+        title: sector.title,
+        color: sector.color ?? "#888888",
+      });
       this.audioManager.switchMainMusicToSectorLevel(grade);
       if (this.background) {
         this.background.setSize(sector.width, sector.height);

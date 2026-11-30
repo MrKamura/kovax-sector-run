@@ -2111,6 +2111,160 @@
 }
 
 /* Tournament leaderboard */
+.sectorButton {
+  position: relative;
+  width: 48px;
+  height: 48px;
+  background: rgba(12, 16, 22, 0.95);
+  border: 1px solid #2c3644;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.sectorButton:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 4px 12px rgba(46, 204, 113, 0.25);
+  border-color: #2ecc71;
+}
+
+.sectorButtonIcon {
+  font-size: 22px;
+  line-height: 1;
+}
+
+.sectorPanel {
+  position: fixed;
+  top: 70px;
+  right: 20px;
+  left: auto;
+  width: min(360px, calc(100vw - 40px));
+  background: rgba(12, 16, 22, 0.98);
+  border: 1px solid #2c3644;
+  border-radius: 12px;
+  padding: 14px;
+  max-height: 70vh;
+  overflow: auto;
+  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.6);
+  z-index: 101;
+  backdrop-filter: blur(8px);
+}
+
+.sectorCurrent {
+  margin-bottom: 12px;
+  padding: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  border-radius: 8px;
+  border: 1px solid #2c3644;
+}
+
+.sectorCurrentLabel {
+  display: block;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #8a9bab;
+  margin-bottom: 6px;
+}
+
+.sectorHint {
+  margin: 0 0 12px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #8a9bab;
+}
+
+.sectorEmpty {
+  padding: 12px;
+  text-align: center;
+  color: #8a9bab;
+  font-size: 13px;
+  border: 1px dashed #2c3644;
+  border-radius: 8px;
+}
+
+.sectorError {
+  margin: 0 0 10px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid rgba(231, 76, 60, 0.45);
+  background: rgba(231, 76, 60, 0.12);
+  color: #f5b7b1;
+  font-size: 12px;
+}
+
+.sectorList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sectorListItem {
+  margin: 0;
+  padding: 8px 10px;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid #2c3644;
+  border-radius: 8px;
+}
+
+.sectorRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sectorSwatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow: 0 0 8px rgba(0, 0, 0, 0.35);
+}
+
+.sectorRowText {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+  color: #c5ced8;
+  font-size: 12px;
+}
+
+.sectorRowText strong {
+  color: #e7e3d8;
+  font-size: 13px;
+}
+
+.sectorTravelBtn {
+  flex-shrink: 0;
+  padding: 6px 12px;
+  border-radius: 8px;
+  border: 1px solid #2ecc71;
+  background: rgba(46, 204, 113, 0.12);
+  color: #2ecc71;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s ease, opacity 0.15s ease;
+}
+
+.sectorTravelBtn:hover:not(:disabled) {
+  background: rgba(46, 204, 113, 0.22);
+}
+
+.sectorTravelBtn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 .tournamentButton {
   position: relative;
   width: 48px;

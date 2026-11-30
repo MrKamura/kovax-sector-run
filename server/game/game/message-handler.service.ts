@@ -104,6 +104,10 @@ export class MessageHandlerService {
       await this.handleUseBlackHole(user, message, services);
       return;
     }
+    if (message.type === "travel_lower_grade") {
+      await this.handleTravelLowerGrade(user, message, services);
+      return;
+    }
     if (message.type === "pickup_collect") {
       await this.handlePickupCollect(user, message, services);
       return;
@@ -556,6 +560,102 @@ export class MessageHandlerService {
       return;
     }
     await this.movePlayerToSector(user.id, sector.level, services);
+  }
+
+  /** Free UI travel: same sector level, strictly lower grade (color) — no black hole required. */
+  private async handleTravelLowerGrade(
+    user: ResolvedUser,
+    message: Record<string, unknown>,
+    services: HandlerServices
+  ): Promise<void> {
+    const reply = (ok: boolean, error?: string, sectorId?: string) => {
+      const sockets = services.presence.getSockets(user.id);
+      if (!sockets) return;
+      const payload = JSON.stringify({
+        type: "travel_lower_grade_result",
+        ok,
+        error: error ?? null,
+        sectorId: sectorId ?? null,
+      });
+      for (const s of sockets) {
+        if (s.readyState === 1) {
+          try {
+            s.send(payload);
+          } catch {
+            /* ignore */
+          }
+        }
+      }
+    };
+
+    const entry = services.presence.getEntry(user.id);
+    if (!entry) {
+      reply(false, "Нет присутствия");
+      return;
+    }
+    if (entry.isDead) {
+      reply(false, "Нельзя перемещаться, пока вы мертвы");
+      return;
+    }
+    const COOLDOWN_MS = 5_000;
+    const now = Date.now();
+    if (entry.lastLowerGradeTravelAt && now - entry.lastLowerGradeTravelAt < COOLDOWN_MS) {
+      reply(false, "Подождите пару секунд");
+      return;
+    }
+    const current = services.sectorService.sectors.get(entry.sectorId);
+    if (!current) {
+      reply(false, "Текущий сектор не найден");
+      return;
+    }
+    const gradeFromId = (id: string) => {
+      const m = id.match(/-0?(\d)$/);
+      return Math.max(1, Math.min(5, m ? parseInt(m[1], 10) : 1));
+    };
+    const currentGrade = current.grade ?? gradeFromId(current.id);
+    if (currentGrade <= 1) {
+      reply(false, "Вы уже в самом низком грейде");
+      return;
+    }
+
+    let targetGrade = Number(message.targetGrade);
+    const targetSectorIdRaw = typeof message.targetSectorId === "string" ? message.targetSectorId : null;
+    let target =
+      targetSectorIdRaw && services.sectorService.sectors.get(targetSectorIdRaw)
+        ? services.sectorService.sectors.get(targetSectorIdRaw)!
+        : null;
+
+    if (target) {
+      targetGrade = target.grade ?? gradeFromId(target.id);
+    } else if (Number.isFinite(targetGrade) && targetGrade >= 1 && targetGrade < currentGrade) {
+      target = services.sectorService.getSectorByLevelAndGrade(current.level, targetGrade);
+    }
+
+    if (!target) {
+      reply(false, "Целевой сектор не найден");
+      return;
+    }
+    if (target.id === current.id) {
+      reply(false, "Вы уже в этом секторе");
+      return;
+    }
+    if (target.level !== current.level) {
+      reply(false, "Можно переходить только в пределах того же уровня сектора");
+      return;
+    }
+    const tg = target.grade ?? gradeFromId(target.id);
+    if (tg >= currentGrade || tg < 1) {
+      reply(false, "Доступны только сектора меньшего грейда");
+      return;
+    }
+
+    console.log(
+      `[MessageHandler] travel_lower_grade userId=${user.id} ${current.id} → ${target.id}`
+    );
+    entry.lastLowerGradeTravelAt = now;
+    services.presence.setEntry(user.id, entry);
+    await this.movePlayerToSectorById(user.id, target.id, target.level, services);
+    reply(true, undefined, target.id);
   }
 
   private async movePlayerToSector(userId: number, nextLevel: number, services: HandlerServices): Promise<void> {
