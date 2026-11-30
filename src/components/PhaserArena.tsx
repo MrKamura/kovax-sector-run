@@ -855,7 +855,10 @@ const createSpaceArenaScene = (
             this.socket = ws as WebSocket;
             // Экспортируем socket для использования в других компонентах
             if (typeof window !== "undefined") {
-              // Используем динамический импорт для избежания циклических зависимостей
+              // Устанавливаем сокет в глобальную переменную сразу
+              (window as any).kovaxGlobalSocket = ws;
+              
+              // Также используем динамический импорт для совместимости
               import("@/components/QuestButton")
                 .then((module) => {
                   module.setGlobalSocket(ws as WebSocket);

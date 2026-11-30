@@ -5,7 +5,7 @@ import {
 import type { PresenceEntry } from "./types";
 import { DbService } from "./db.service";
 import { BroadcastService } from "./broadcast.service";
-import type { MonsterProgressEntry } from "../models/player.model";
+import type { MonsterProgressEntry } from "../models";
 import {
   clampLevel,
   expToNextLevel,
@@ -23,16 +23,12 @@ export class PlayerService {
   async savePlayerPosition(entry: PresenceEntry | undefined, dbOverride?: DbService): Promise<void> {
     if (!entry) return;
     const db = dbOverride ?? this.db;
+    const sectorId =
+      entry.sectorId && /^L[1-5]-0[1-5]$/.test(entry.sectorId) ? entry.sectorId : null;
     try {
-      await db.Player.update(
-        {
-          posX: entry.x,
-          posY: entry.y,
-          rotation: entry.rotation,
-          sectorId: entry.sectorId ?? null,
-          lastPositionAt: new Date(),
-        },
-        { where: { userId: entry.userId } }
+      await db.pool.query(
+        `UPDATE players SET "posX" = $1, "posY" = $2, rotation = $3, "sectorId" = $4, "lastPositionAt" = $5, "updatedAt" = $5 WHERE "userId" = $6`,
+        [entry.x, entry.y, entry.rotation, sectorId, new Date(), entry.userId]
       );
     } catch (err) {
       console.error("Failed to persist player position:", err);
@@ -72,7 +68,7 @@ export class PlayerService {
     if (!amount) return null;
     const db = dbOverride ?? this.db;
     const monsterKey = normalizeMonsterChoice(shipChoice);
-    const player = await db.Player.findOne({ where: { userId } });
+    const player = await db.getPlayerByUserId(userId);
     if (!player) return null;
     const progress = (player.monsterProgress as Record<string, unknown>) || {};
     const stored = getMonsterProgressEntry(progress, monsterKey);
@@ -122,30 +118,24 @@ export class PlayerService {
         scrap: energyCap,
         tokens: Number(nextResources.tokens ?? 0) || 0,
       };
-      await db.Player.update(
-        {
-          level,
-          exp,
-          expToNext,
-          maxHealth: stats.maxHealth,
-          damage: stats.damage,
-          monsterProgress: nextProgress as Record<string, MonsterProgressEntry>,
-          resources: nextResources,
-        },
-        { where: { userId } }
-      );
+      await db.updatePlayer(userId, {
+        level,
+        exp,
+        expToNext,
+        maxHealth: stats.maxHealth,
+        damage: stats.damage,
+        monsterProgress: nextProgress as Record<string, MonsterProgressEntry>,
+        resources: nextResources,
+      });
     } else {
-      await db.Player.update(
-        {
-          level,
-          exp,
-          expToNext,
-          maxHealth: stats.maxHealth,
-          damage: stats.damage,
-          monsterProgress: nextProgress as Record<string, MonsterProgressEntry>,
-        },
-        { where: { userId } }
-      );
+      await db.updatePlayer(userId, {
+        level,
+        exp,
+        expToNext,
+        maxHealth: stats.maxHealth,
+        damage: stats.damage,
+        monsterProgress: nextProgress as Record<string, MonsterProgressEntry>,
+      });
     }
     const out: {
       level: number;

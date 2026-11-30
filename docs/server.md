@@ -15,7 +15,7 @@ Code: `server/` (game logic in `server/game/`). No DI framework — all services
 | QuestService | `game/quest.service.ts` | Daily mob/PvP |
 | ChatService | `game/chat.service.ts` | Chat |
 | TournamentService | `game/tournament.service.ts` | Weekly leaderboard |
-| DbService | `game/db.service.ts` | Sequelize, cookies, user |
+| DbService | `game/db.service.ts` | pg Pool, cookies, user |
 | WorldTick | `game/world-tick.service.ts` | World tick, vengeance, quest reset |
 
 **Important:** no DI framework. All services are constructed once in `server/container.ts` (`createGameServices()`) and shared by the gateway, the world tick and the message handler. New service → build it in the container (dependency order) + add to `GameServices`.
@@ -50,7 +50,7 @@ New message type: add a branch in `MessageHandlerService.handle`, Zod in `src/co
 
 ## Quests
 
-Types: `mob_kills` | `pvp_kills`. One active quest of a type per sector/day (Moscow). Table `daily_quests`, model with `underscored: true`.
+Types: `mob_kills` | `pvp_kills`. One active quest of a type per sector/day (Moscow). Table `daily_quests` (snake_case columns); `QuestService` uses `DbService` helpers / `pool.query`.
 
 ## Boot order (`server/bootstrap.ts`)
 
@@ -89,7 +89,7 @@ Served by the game process: `bootstrap.ts` intercepts `/api/*` **before** the cl
 | `routes/player.routes.ts` | `GET player` (applyRegen), `POST collect` (scrap capped `10+3·(lvl−1)`), `consume-energy`, `craft`, `damage-player` (death: random 1–30% exp/tokens loss), `upgrade-shelter` (cost `12·level` scrap) |
 | `routes/skill.routes.ts` | `GET/POST mutation` (purchase level 1 / upgrade 2–5, timed upgrades via absolute `endsAt`), `POST/PUT skills` (9 slots, purchased-only) |
 
-All handlers use `DbService` models directly — no separate Sequelize instance. The old `sequelize.sync()` auto-creation (client `modelInit`, `DB_SYNC`) is gone: **migrations (`yarn migrate`) are the only schema source**.
+All handlers use `DbService` / raw SQL. The old Sequelize/`sequelize.sync()` path is gone: **migrations (`yarn migrate`) are the only schema source**.
 
 ## Balance
 

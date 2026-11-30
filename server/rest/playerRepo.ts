@@ -1,8 +1,6 @@
 import { DEFAULT_PLAYER } from "../game/shared/gameDefaults";
-import type { DbService } from "../game/game/db.service";
-import { PlayerModel, MonsterProgressEntry, PlayerCreationAttributes } from "../game/models";
-
-type Player = PlayerModel;
+import type { DbService, Player } from "../game/game/db.service";
+import type { MonsterProgressEntry } from "../game/models";
 
 const HEALTH_REGEN_INTERVAL_MS = 3000;
 const BASE_MAX_HEALTH = 100;
@@ -10,11 +8,10 @@ const BASE_DAMAGE = 12;
 const BASE_ENERGY_CAP = 10;
 const ENERGY_PER_LEVEL = 3;
 const MAX_PLAYER_LEVEL = 100;
+
 const clampLevel = (level: number) => {
   const n = Number(level);
-  if (!Number.isFinite(n)) {
-    return 1;
-  }
+  if (!Number.isFinite(n)) return 1;
   return Math.max(1, Math.min(MAX_PLAYER_LEVEL, n));
 };
 
@@ -27,11 +24,10 @@ const damageForLevel = (level: number) =>
 const energyCapForLevel = (level: number) =>
   BASE_ENERGY_CAP + Math.floor(Math.max(0, clampLevel(level) - 1) / ENERGY_PER_LEVEL);
 
-const PLAYER_MONSTER_MODS: Record<string, { maxHealth: number; damage: number }> =
-  {
-    keeper19: { maxHealth: 0.85, damage: 0.85 },
-    keeper20: { maxHealth: 1.2, damage: 1.2 },
-  };
+const PLAYER_MONSTER_MODS: Record<string, { maxHealth: number; damage: number }> = {
+  keeper19: { maxHealth: 0.85, damage: 0.85 },
+  keeper20: { maxHealth: 1.2, damage: 1.2 },
+};
 
 export const statsForLevel = (level: number, shipChoice?: string | null) => {
   const base = {
@@ -48,7 +44,6 @@ export const statsForLevel = (level: number, shipChoice?: string | null) => {
   };
 };
 
-/** Mutation state shape (matches server/game/models/player.model). */
 type MutationState = {
   purchasedSkills: string[];
   skillLevels: Record<string, number>;
@@ -63,16 +58,47 @@ const defaultMutationState = (): MutationState => ({
 
 const REMOVED_SKILL_IDS = ["continuous_laser_super"];
 
-/** Ensure mutations column exists; migrate existing players so current skills count as purchased. Remove discontinued skills. */
-const ensureMutationState = async (player: Player) => {
-  const raw = player.get("mutations") as MutationState | undefined;
-  const current = raw && Array.isArray(raw.purchasedSkills)
-    ? {
-        purchasedSkills: raw.purchasedSkills.filter((id) => !REMOVED_SKILL_IDS.includes(id)),
-        skillLevels: raw.skillLevels && typeof raw.skillLevels === "object" ? raw.skillLevels : {},
-        upgradeInProgress: raw.upgradeInProgress ?? null,
-      }
-    : defaultMutationState();
+/** Plain player row + Sequelize-compat helpers used by REST routes. */
+export type PlayerRecord = Player & {
+  get: (key: string) => unknown;
+  set: (key: string, value: unknown) => void;
+  save: () => Promise<void>;
+  toJSON: () => Player;
+};
+
+const wrapPlayer = (db: DbService, row: Player): PlayerRecord => {
+  const player = row as PlayerRecord;
+  player.get = (key: string) => (player as any)[key];
+  player.set = (key: string, value: unknown) => {
+    (player as any)[key] = value;
+  };
+  player.save = async () => {
+    await db.savePlayer(player);
+  };
+  player.toJSON = () => {
+    const {
+      get: _g,
+      set: _s,
+      save: _sv,
+      toJSON: _t,
+      ...data
+    } = player;
+    return { ...data };
+  };
+  return player;
+};
+
+const ensureMutationState = async (player: PlayerRecord) => {
+  const raw = player.mutations as MutationState | undefined;
+  const current =
+    raw && Array.isArray(raw.purchasedSkills)
+      ? {
+          purchasedSkills: raw.purchasedSkills.filter((id) => !REMOVED_SKILL_IDS.includes(id)),
+          skillLevels:
+            raw.skillLevels && typeof raw.skillLevels === "object" ? raw.skillLevels : {},
+          upgradeInProgress: raw.upgradeInProgress ?? null,
+        }
+      : defaultMutationState();
   const removedFromLevels = { ...current.skillLevels };
   for (const id of REMOVED_SKILL_IDS) delete removedFromLevels[id];
   const next: MutationState = {
@@ -92,34 +118,36 @@ const ensureMutationState = async (player: Player) => {
     JSON.stringify(next) !== JSON.stringify({ ...current, skillLevels: removedFromLevels }) ||
     (!raw && next.purchasedSkills.length === 0 && Object.keys(next.skillLevels).length === 0);
   if (skillsOnlyPurchased.some((s, i) => (existingSlots[i] ?? "") !== s)) {
-    player.set("skills", skillsOnlyPurchased);
+    player.skills = skillsOnlyPurchased;
     changed = true;
   }
   if (changed) {
-    player.set("mutations", next);
+    player.mutations = next;
     await player.save();
   }
 };
 
 /** Apply completed upgrade: if upgradeInProgress.endsAt <= now, level up and clear. */
-export const applyMutationCompletion = async (player: Player): Promise<boolean> => {
-  const raw = player.get("mutations") as MutationState | undefined;
+export const applyMutationCompletion = async (player: PlayerRecord): Promise<boolean> => {
+  const raw = player.mutations as MutationState | undefined;
   if (!raw?.upgradeInProgress) return false;
   const { skillId, endsAt } = raw.upgradeInProgress;
   if (endsAt > Date.now()) return false;
-  const levels = { ...(raw.skillLevels && typeof raw.skillLevels === "object" ? raw.skillLevels : {}) };
+  const levels = {
+    ...(raw.skillLevels && typeof raw.skillLevels === "object" ? raw.skillLevels : {}),
+  };
   levels[skillId] = Math.min(5, (levels[skillId] ?? 0) + 1);
   const next: MutationState = {
     purchasedSkills: raw.purchasedSkills ?? [],
     skillLevels: levels,
     upgradeInProgress: null,
   };
-  player.set("mutations", next);
+  player.mutations = next;
   await player.save();
   return true;
 };
 
-const ensureHealthDefaults = async (player: Player, shipChoice?: string | null) => {
+const ensureHealthDefaults = async (player: PlayerRecord, shipChoice?: string | null) => {
   let changed = false;
   if (player.level == null) {
     player.level = DEFAULT_PLAYER.level;
@@ -146,7 +174,6 @@ const ensureHealthDefaults = async (player: Player, shipChoice?: string | null) 
     player.damage = desiredDamage;
     changed = true;
   }
-  /* Skills are managed by the mutation system (purchase with tokens); do not overwrite here. */
   if (player.maxHealth == null || player.maxHealth !== desiredMaxHealth) {
     player.maxHealth = desiredMaxHealth;
     changed = true;
@@ -164,26 +191,16 @@ const ensureHealthDefaults = async (player: Player, shipChoice?: string | null) 
   }
 };
 
-const applyHealthRegen = async (player: Player, shipChoice?: string | null) => {
+const applyHealthRegen = async (player: PlayerRecord, shipChoice?: string | null) => {
   await ensureHealthDefaults(player, shipChoice);
   const maxHealth = player.maxHealth ?? DEFAULT_PLAYER.maxHealth;
   const health = player.health ?? maxHealth;
-  // IMPORTANT: never "revive" a dead player via passive regen.
-  // Respawn must be an explicit action (OK button).
-  if (health <= 0) {
-    return;
-  }
-  if (health >= maxHealth) {
-    return;
-  }
+  if (health <= 0) return;
+  if (health >= maxHealth) return;
   const now = Date.now();
-  const last = player.lastHealthAt
-    ? new Date(player.lastHealthAt).getTime()
-    : now;
+  const last = player.lastHealthAt ? new Date(player.lastHealthAt).getTime() : now;
   const elapsed = now - last;
-  if (elapsed < HEALTH_REGEN_INTERVAL_MS) {
-    return;
-  }
+  if (elapsed < HEALTH_REGEN_INTERVAL_MS) return;
   const regen = Math.floor(elapsed / HEALTH_REGEN_INTERVAL_MS);
   const nextHealth = Math.min(maxHealth, health + regen);
   player.health = nextHealth;
@@ -208,45 +225,35 @@ const applyHealthRegen = async (player: Player, shipChoice?: string | null) => {
   await player.save();
 };
 
-const ensureMonsterProgress = async (
-  player: Player,
-  shipChoice?: string | null
-) => {
-  if (!shipChoice) {
-    return;
-  }
+const ensureMonsterProgress = async (player: PlayerRecord, shipChoice?: string | null) => {
+  if (!shipChoice) return;
   const progress = (player.monsterProgress ?? {}) as Record<string, MonsterProgressEntry>;
   const existingRaw = progress[shipChoice];
   const rawLevel = Number(existingRaw?.level);
-  const level = Number.isFinite(rawLevel) && rawLevel > 0
-    ? clampLevel(rawLevel)
-    : (player.level ?? DEFAULT_PLAYER.level);
+  const level =
+    Number.isFinite(rawLevel) && rawLevel > 0
+      ? clampLevel(rawLevel)
+      : player.level ?? DEFAULT_PLAYER.level;
   const rawExp = Number(existingRaw?.exp);
-  const exp = Number.isFinite(rawExp) && rawExp >= 0 ? rawExp : (player.exp ?? DEFAULT_PLAYER.exp);
+  const exp =
+    Number.isFinite(rawExp) && rawExp >= 0 ? rawExp : player.exp ?? DEFAULT_PLAYER.exp;
   const rawExpToNext = Number(existingRaw?.expToNext);
   const expToNext =
-    Number.isFinite(rawExpToNext) && rawExpToNext > 0
-      ? rawExpToNext
-      : expToNextLevel(level);
+    Number.isFinite(rawExpToNext) && rawExpToNext > 0 ? rawExpToNext : expToNextLevel(level);
   const stats = statsForLevel(level, shipChoice);
   const rawMaxHealth = Number(existingRaw?.maxHealth);
   const maxHealth =
-    Number.isFinite(rawMaxHealth) && rawMaxHealth > 0
-      ? rawMaxHealth
-      : stats.maxHealth;
+    Number.isFinite(rawMaxHealth) && rawMaxHealth > 0 ? rawMaxHealth : stats.maxHealth;
   const rawDamage = Number(existingRaw?.damage);
-  const damage =
-    Number.isFinite(rawDamage) && rawDamage > 0 ? rawDamage : stats.damage;
-  // IMPORTANT: treat the DB `player.health` as canonical to avoid other API calls
-  // (collect/craft/etc.) snapping health back to a stale monsterProgress value.
+  const damage = Number.isFinite(rawDamage) && rawDamage > 0 ? rawDamage : stats.damage;
   const dbHealthRaw = Number(player.health);
   const rawHealth = Number(existingRaw?.health);
   const fallbackHealth = player.health ?? maxHealth;
   const chosenHealthRaw = Number.isFinite(dbHealthRaw)
     ? dbHealthRaw
     : Number.isFinite(rawHealth)
-    ? rawHealth
-    : Number(fallbackHealth);
+      ? rawHealth
+      : Number(fallbackHealth);
   const health = Math.max(0, Math.min(maxHealth, chosenHealthRaw));
   const nextProgress = {
     ...progress,
@@ -277,7 +284,7 @@ const ensureMonsterProgress = async (
     player.health = health;
     changed = true;
   }
-  if (player.monsterProgress !== nextProgress) {
+  if (JSON.stringify(player.monsterProgress) !== JSON.stringify(nextProgress)) {
     player.monsterProgress = nextProgress;
     changed = true;
   }
@@ -291,18 +298,19 @@ export const getOrCreatePlayer = async (
   userId: number,
   shipChoice?: string | null,
   options?: { applyRegen?: boolean }
-) => {
+): Promise<PlayerRecord> => {
   const applyRegen = options?.applyRegen === true;
 
-  const existing = await db.Player.findOne({ where: { userId } });
+  const existing = await db.getPlayerByUserId(userId);
   if (existing) {
-    await ensureMutationState(existing);
-    await applyMutationCompletion(existing);
-    await ensureMonsterProgress(existing, shipChoice);
+    const player = wrapPlayer(db, existing);
+    await ensureMutationState(player);
+    await applyMutationCompletion(player);
+    await ensureMonsterProgress(player, shipChoice);
     if (applyRegen) {
-      await applyHealthRegen(existing, shipChoice);
+      await applyHealthRegen(player, shipChoice);
     }
-    return existing;
+    return player;
   }
 
   const level = DEFAULT_PLAYER.level ?? 1;
@@ -311,20 +319,35 @@ export const getOrCreatePlayer = async (
     scrap: energyCapForLevel(level),
     tokens: 0,
   };
-  const created = await db.Player.create({
-    ...DEFAULT_PLAYER,
-    resources,
+  const created = await db.createPlayer({
     userId,
+    name: DEFAULT_PLAYER.name,
+    resources,
+    shelterLevel: DEFAULT_PLAYER.shelterLevel,
+    weapons: DEFAULT_PLAYER.weapons,
+    blueprints: DEFAULT_PLAYER.blueprints,
+    cosmetics: DEFAULT_PLAYER.cosmetics,
     lastCollectedAt: null,
+    health: DEFAULT_PLAYER.health,
+    maxHealth: DEFAULT_PLAYER.maxHealth,
+    lastHealthAt: DEFAULT_PLAYER.lastHealthAt,
+    posX: DEFAULT_PLAYER.posX,
+    posY: DEFAULT_PLAYER.posY,
+    rotation: DEFAULT_PLAYER.rotation,
+    lastPositionAt: DEFAULT_PLAYER.lastPositionAt,
+    level,
+    exp: DEFAULT_PLAYER.exp,
+    expToNext: DEFAULT_PLAYER.expToNext,
+    damage: DEFAULT_PLAYER.damage,
+    skills: [],
     monsterProgress: {},
-    skills: [], // Mutation: skills are purchased with tokens; panel starts empty
+    sectorId: null,
     mutations: defaultMutationState(),
-  } as unknown as PlayerCreationAttributes);
-  await ensureMonsterProgress(created, shipChoice);
+  });
+  const player = wrapPlayer(db, created);
+  await ensureMonsterProgress(player, shipChoice);
   if (applyRegen) {
-    await applyHealthRegen(created, shipChoice);
+    await applyHealthRegen(player, shipChoice);
   }
-  return created;
+  return player;
 };
-
-

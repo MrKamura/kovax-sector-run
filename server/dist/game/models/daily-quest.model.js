@@ -79,12 +79,24 @@ function initDailyQuestModel(sequelize) {
             defaultValue: 75,
             field: "reward_tokens",
         },
+        createdAt: {
+            type: sequelize_1.DataTypes.DATE,
+            allowNull: false,
+            defaultValue: sequelize_1.DataTypes.NOW,
+            field: "created_at",
+        },
+        updatedAt: {
+            type: sequelize_1.DataTypes.DATE,
+            allowNull: false,
+            defaultValue: sequelize_1.DataTypes.NOW,
+            field: "updated_at",
+        },
     }, {
         sequelize,
         modelName: "DailyQuest",
         tableName: "daily_quests",
         underscored: true,
-        timestamps: true,
+        timestamps: false,
     });
     return DailyQuestModel;
 }

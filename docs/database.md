@@ -3,23 +3,40 @@
 ## Connection
 
 - `DATABASE_URL` (or `DB_*`) in `.env.local` / `.env`
-- Sequelize: `server/game/game/db.service.ts` — single instance, shared by the game and the REST API (`server/rest/`)
-- Models: `server/game/models/*`; schema is managed by migrations only (no `sequelize.sync()`)
+- Raw `pg` Pool via `server/game/game/db.service.ts` — shared by the game and the REST API (`server/rest/`)
+- Schema is managed by migrations only (no ORM sync)
 
-## Models (`server/game/models/`)
+## Column naming (important)
 
-| Model | Table | Notes |
-|-------|-------|-------|
-| User | users | nick, ship, audio |
-| Session | sessions | cookie session |
-| Player | players | resources, position, `sectorId`, mutations JSON |
-| Sector | sectors | 25 fixed |
-| DailyQuest | daily_quests | **underscored: true** → `created_at` / `updated_at` |
-| UserQuestCompletion | … | history |
-| ChatMessage | chat_messages | |
-| PlayerTournamentStats / TournamentWinner / UserTitle | tournaments | |
+Legacy Sequelize left a **mixed** schema. Raw SQL must match it:
 
-`Player` / `User` often use `underscored: false` with explicit `field:` — do not mix styles blindly.
+| Tables | Style | In SQL |
+|--------|-------|--------|
+| `users`, `sessions`, `players` | camelCase (`userId`, `expiresAt`, `passwordHash`, …) | **Quote** identifiers: `"userId"`, `"expiresAt"` |
+| `daily_quests`, `user_quest_completions`, `chat_messages`, tournament tables | snake_case (`user_id`, …) | Unquoted snake_case |
+
+`chat_messages.created_at` is **BIGINT** (unix ms), not a timestamp.
+
+`daily_quests` has **both** snake_case `created_at`/`updated_at` and camelCase `"createdAt"`/`"updatedAt"` (NOT NULL). Inserts must set the camelCase pair.
+
+Unquoted camelCase becomes lowercase in Postgres (`userId` → `userid`) and fails with `column does not exist`.
+
+`createdAt` / `updatedAt` on users/sessions/players are **NOT NULL** without defaults — inserts must set them.
+
+Access layer: `DbService` (`getPlayerByUserId`, `createPlayer`, `updatePlayer`, `savePlayer`, session/user/quest helpers). REST `playerRepo.getOrCreatePlayer` returns a plain row with `.save()` / `.toJSON()` / `.get`/`.set` shims for routes.
+
+## Tables
+
+| Table | Notes |
+|-------|-------|
+| users | nick, ship, audio (camelCase cols) |
+| sessions | cookie session (`"userId"`, `"expiresAt"`) |
+| players | resources, position, `sectorId`, mutations JSON |
+| sectors | 25 fixed |
+| daily_quests | snake_case + timestamps |
+| user_quest_completions | history |
+| chat_messages | snake_case |
+| player_tournament_stats / tournament_winners / user_titles | tournaments |
 
 ## Migrations
 
@@ -32,12 +49,13 @@
 
 | File | Purpose |
 |------|---------|
-| `005_add_sectors.sql` | 25 sectors L1–L5 |
+| `005_add_sectors.sql` | 25 sectors L1-01…L5-05 |
 | `006_add_player_sector.sql` | player sectorId |
 | `009` / `011` | daily_quests + types |
 | `013`–`014` | tournaments / ratings |
 | `015` | mutations |
 | `016_add_daily_quests_timestamps.sql` | `created_at` / `updated_at` for Sequelize timestamps |
+| `024_remove_legacy_sector_ids.sql` | drop legacy L1…L5; remap refs to L*-01 |
 
 Error `column created_at does not exist` on `daily_quests` → apply `016`.
 
@@ -61,6 +79,7 @@ Error `column created_at does not exist` on `daily_quests` → apply `016`.
 | `014_add_rating_columns.sql` | tournament rating columns (pve/pvp/social × total/week) |
 | `015_add_player_mutations.sql` | players.mutations JSONB |
 | `016_add_daily_quests_timestamps.sql` | daily_quests created_at/updated_at |
+| `024_remove_legacy_sector_ids.sql` | delete L1…L5; remap players/quests/chat to L*-01 |
 
 ### New migration checklist
 

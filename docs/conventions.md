@@ -23,10 +23,11 @@ Current version: see `package.json` (`0.6.2` at time of this docs pass).
 
 No DI framework (Nest was removed). All game services are plain classes built once in `server/container.ts` (`createGameServices()`), in dependency order, and shared by the gateway, the world tick and the message handler. New service → construct it in the container + add to `GameServices`.
 
-## Sequelize
+## Database / raw SQL
 
-- `DailyQuest`: `timestamps: true` + `underscored: true` → snake_case columns.
-- Do not use `import type` for classes Nest must inject (needs a runtime import).
+- `users` / `sessions` / `players`: camelCase columns → always quote (`"userId"`, `"expiresAt"`).
+- `daily_quests` and other migration-created tables: snake_case.
+- Do not call Sequelize model APIs (`db.Player`, `.save()`, `.findOne`) — use `DbService` / `pool.query`.
 
 ## Client / level-up
 

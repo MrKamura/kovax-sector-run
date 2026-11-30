@@ -15,6 +15,14 @@ When shipping a release: bump `package.json` `version`, add a section here, upda
 
 ## [Unreleased]
 
+### Fixed
+
+- Auth/session raw SQL: quote camelCase columns (`"userId"`, `"expiresAt"`, …), set `createdAt`/`updatedAt` on insert; refresh/change-password/user settings no longer call Sequelize `.save()`
+- Finished Sequelize → `pg` migration: `playerRepo` / `PlayerService` / gateway / world-tick / `QuestService` / `TournamentService` use raw SQL; REST player/skill routes keep mutate-then-`save()` via `DbService.savePlayer`
+- Chat persist: `chat_messages.created_at` is BIGINT (unix ms), not timestamp — stop passing `Date`
+- Sector spawn: ignore legacy DB ids `L1`…`L5`; migration `024` remaps to `L*-01` and deletes bad rows (fixes quests on `sectorId=L1`)
+- Daily quest create: also set Sequelize camelCase `"createdAt"`/`"updatedAt"` (NOT NULL) — start_quest was failing silently
+
 ### Added
 
 - **Full migration infrastructure**: migration system with React/Native coexistence
@@ -48,6 +56,20 @@ When shipping a release: bump `package.json` `version`, add a section here, upda
 
 - **Postponed React migration**: Components can be gradually migrated alongside React
 - NativeX components now support `EventEmitter` for inter-component communication
+- **Database migration fixes**: Resolved "Cannot use a pool after calling end" errors
+  - Fixed premature database pool closure in bootstrap
+  - Made pool.close() idempotent
+  - Added getUserByEmail() method to DbService
+  - Updated auth routes to use DbService consistently
+  - Improved error handling for database operations
+  - Session/user/player columns remain camelCase in Postgres (quote in SQL); quest tables stay snake_case
+
+### Fixed
+
+- Database pool connection management during server startup
+- Authentication endpoints (login, register, me, logout)
+- Pool state checking throughout the application
+- TypeScript compilation errors in modified files
 - Added migration status tracking to monitor progress
 - Enhanced `Component` base class with `init()`, `render()`, `destroy()` lifecycle
 - Updated `nativeStore.ts` exports for better TypeScript support

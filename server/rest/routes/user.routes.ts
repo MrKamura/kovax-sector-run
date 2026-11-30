@@ -38,13 +38,16 @@ export const handleNickname: Handler = async (req, res, ctx, auth) => {
     sendJson(res, 500, { error: "User ID not found." });
     return;
   }
-  const existing = await ctx.db.User.findOne({ where: { nickname } });
-  if (existing && existing.id !== user.id) {
+  const nickCheck = await ctx.db.pool.query(
+    `SELECT id FROM users WHERE nickname = $1 AND id <> $2 LIMIT 1`,
+    [nickname, user.id]
+  );
+  if (nickCheck.rows.length > 0) {
     sendJson(res, 409, { error: "Ник уже занят." });
     return;
   }
+  await ctx.db.updateUser(user.id, { nickname });
   user.nickname = nickname;
-  await user.save();
   sendJson(res, 200, { user: publicUser(user) });
 };
 
@@ -77,35 +80,52 @@ export const handleSettings: Handler = async (req, res, ctx, auth) => {
     return;
   }
 
+  const updates: {
+    musicVolume?: number;
+    sfxVolume?: number;
+    chatPositionX?: number | null;
+    chatPositionY?: number | null;
+    chatWidth?: number | null;
+    chatHeight?: number | null;
+    chatOpacity?: number | null;
+  } = {};
+
   if (nextMusic != null) {
+    updates.musicVolume = nextMusic;
     user.musicVolume = nextMusic;
   }
   if (nextSfx != null) {
+    updates.sfxVolume = nextSfx;
     user.sfxVolume = nextSfx;
   }
   if (chatPositionRaw != null) {
     const x = Number(chatPositionRaw.x);
     const y = Number(chatPositionRaw.y);
     if (Number.isFinite(x) && Number.isFinite(y) && x >= 0 && y >= 0) {
-      user.chatPositionX = Math.round(x);
-      user.chatPositionY = Math.round(y);
+      updates.chatPositionX = Math.round(x);
+      updates.chatPositionY = Math.round(y);
+      user.chatPositionX = updates.chatPositionX;
+      user.chatPositionY = updates.chatPositionY;
     }
   }
   if (chatSizeRaw != null) {
     const width = Number(chatSizeRaw.width);
     const height = Number(chatSizeRaw.height);
     if (Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0) {
-      user.chatWidth = Math.round(width);
-      user.chatHeight = Math.round(height);
+      updates.chatWidth = Math.round(width);
+      updates.chatHeight = Math.round(height);
+      user.chatWidth = updates.chatWidth;
+      user.chatHeight = updates.chatHeight;
     }
   }
   if (chatOpacityRaw != null) {
     const opacity = Number(chatOpacityRaw);
     if (Number.isFinite(opacity) && opacity >= 0 && opacity <= 1) {
+      updates.chatOpacity = opacity;
       user.chatOpacity = opacity;
     }
   }
-  await user.save();
+  await ctx.db.updateUser(user.id, updates);
 
   sendJson(res, 200, {
     user: {
@@ -184,7 +204,7 @@ export const handleShip: Handler = async (req, res, ctx, auth) => {
   player.monsterProgress = progress;
   await player.save();
 
+  await ctx.db.updateUser(user.id, { shipChoice: ship });
   user.shipChoice = ship;
-  await user.save();
   sendJson(res, 200, { user: publicUser(user) });
 };

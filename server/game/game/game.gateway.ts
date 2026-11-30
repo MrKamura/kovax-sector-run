@@ -116,24 +116,8 @@ export class GameGateway {
     let savedSectorId: string | null = null;
     if (!existingPresence) {
       try {
-        const playerRow = await db.Player.findOne({
-          where: { userId: user.id },
-          attributes: ["posX", "posY", "rotation", "sectorId", "health", "maxHealth", "level", "exp", "expToNext", "damage", "monsterProgress"],
-        });
-        if (playerRow) {
-          const row = playerRow.get() as {
-            posX?: unknown;
-            posY?: unknown;
-            rotation?: unknown;
-            sectorId?: string | null;
-            health?: unknown;
-            maxHealth?: unknown;
-            level?: unknown;
-            exp?: unknown;
-            expToNext?: unknown;
-            damage?: unknown;
-            monsterProgress?: unknown;
-          };
+        const row = await db.getPlayerByUserId(user.id);
+        if (row) {
           posX = Number(row.posX) || 0;
           posY = Number(row.posY) || 0;
           rotation = Number(row.rotation) || 0;
@@ -165,13 +149,21 @@ export class GameGateway {
 
     // Новые игроки (уровень 1) всегда появляются в белом секторе L1-01
     const whiteSector = sectorService.getSectorByLevelAndGrade(1, 1);
+    const savedIsCanonical =
+      !!savedSectorId &&
+      sectorService.sectors.has(savedSectorId) &&
+      /^L[1-5]-0[1-5]$/.test(savedSectorId);
+    const presenceIsCanonical =
+      !!existingPresence?.sectorId &&
+      sectorService.sectors.has(existingPresence.sectorId) &&
+      /^L[1-5]-0[1-5]$/.test(existingPresence.sectorId);
     const assignedSector =
-      existingPresence && sectorService.sectors.has(existingPresence.sectorId)
-        ? sectorService.sectors.get(existingPresence.sectorId)!
+      presenceIsCanonical
+        ? sectorService.sectors.get(existingPresence!.sectorId)!
         : level === 1
           ? (whiteSector ?? sectorService.findOrCreateSector(1, undefined, presence))
-          : savedSectorId && sectorService.sectors.has(savedSectorId)
-            ? sectorService.sectors.get(savedSectorId)!
+          : savedIsCanonical
+            ? sectorService.sectors.get(savedSectorId!)!
             : (whiteSector ?? sectorService.findOrCreateSector(1, undefined, presence));
 
     (ws as GameSocket).userId = user.id;

@@ -1,6 +1,5 @@
 import crypto from "crypto";
 import type { DbService } from "../game/game/db.service";
-import type { UserModel } from "../game/models";
 
 const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 30;
 
@@ -32,26 +31,28 @@ export const createSession = async (
 ): Promise<{ token: string; expiresAt: Date }> => {
   const token = crypto.randomBytes(32).toString("hex");
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
-  await db.Session.create({ userId, token, expiresAt });
+  await db.createSession({ userId, token, expiresAt: expiresAt as any });
   return { token, expiresAt };
 };
 
 export const getUserFromSession = async (
   db: DbService,
   token: string | undefined
-): Promise<UserModel | null> => {
+): Promise<any | null> => {
   if (!token) {
     return null;
   }
-  const session = await db.Session.findOne({ where: { token } });
+  const session = await db.getSessionByToken(token);
   if (!session) {
     return null;
   }
-  if (session.expiresAt && session.expiresAt.getTime() < Date.now()) {
-    await session.destroy();
+  const expiresAt = session.expiresAt ? new Date(session.expiresAt) : null;
+  if (expiresAt && expiresAt.getTime() < Date.now()) {
+    await db.pool.query("DELETE FROM sessions WHERE token = $1", [token]);
     return null;
   }
-  return db.User.findByPk(session.userId);
+  const user = await db.pool.query("SELECT * FROM users WHERE id = $1", [session.userId]);
+  return user.rows[0] || null;
 };
 
 /** Sliding expiry: extends the session by a full TTL. */
@@ -62,13 +63,12 @@ export const refreshSession = async (
   if (!token) {
     return null;
   }
-  const session = await db.Session.findOne({ where: { token } });
+  const session = await db.getSessionByToken(token);
   if (!session) {
     return null;
   }
   const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
-  session.expiresAt = expiresAt;
-  await session.save();
+  await db.updateSession(token, { expiresAt });
   return expiresAt;
 };
 
@@ -79,5 +79,5 @@ export const revokeSession = async (
   if (!token) {
     return;
   }
-  await db.Session.destroy({ where: { token } });
+  await db.pool.query("DELETE FROM sessions WHERE token = $1", [token]);
 };

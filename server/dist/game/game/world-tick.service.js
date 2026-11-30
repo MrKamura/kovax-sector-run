@@ -53,18 +53,23 @@ function runWorldTick(services, state) {
         const now = Date.now();
         const dt = Math.min((now - state.lastWorldTick) / 1000, 0.2);
         state.lastWorldTick = now;
-        // Проверяем, наступила ли полночь для сброса квестов
+        // Проверяем, наступила ли полночь для сброса квестов (по Москве)
         if (quest) {
-            const currentDate = new Date();
-            const currentDateString = currentDate.toISOString().split("T")[0]; // YYYY-MM-DD
-            // Сбрасываем квесты в 00:00 (проверяем изменение даты)
+            const now = new Date();
+            const moscowOffsetMin = 180; // Москва = UTC+3
+            const mskDate = new Date(now.getTime() + moscowOffsetMin * 60000);
+            const currentDateString = mskDate.toISOString().split("T")[0]; // YYYY-MM-DD
+            // Сбрасываем квесты в 00:00 по Москве (проверяем изменение даты)
             if (state.lastQuestResetDate !== currentDateString) {
-                const currentHour = currentDate.getHours();
-                const currentMinute = currentDate.getMinutes();
-                // Сбрасываем только если прошла полночь (00:00-00:59)
+                const currentHour = mskDate.getUTCHours();
+                const currentMinute = mskDate.getUTCMinutes();
+                console.log(`WorldTick: Quest reset check: lastQuestResetDate=${state.lastQuestResetDate}, currentDateString=${currentDateString}, currentHour=${currentHour}, currentMinute=${currentMinute}`);
+                // Сбрасываем только если прошла полночь (00:00-00:59 по Москве)
                 if (currentHour === 0 && currentMinute < 60) {
+                    console.log(`WorldTick: Quest reset triggered!`);
                     void quest.resetExpiredQuests();
                     state.lastQuestResetDate = currentDateString;
+                    console.log(`WorldTick: Quest reset triggered at ${currentDateString} 00:00 Moscow time`);
                 }
             }
         }

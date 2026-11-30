@@ -12,7 +12,7 @@ server/bootstrap.ts
     ├── Game services (plain classes, server/container.ts)
     └── GameGateway → MessageHandler + tick loop
             ▼
-        PostgreSQL (Sequelize)
+        PostgreSQL (pg Pool / raw SQL)
 ```
 
 One Node process: HTTP (REST + client UI) + upgrade `/ws` → game WebSocket.
@@ -57,7 +57,7 @@ One Node process: HTTP (REST + client UI) + upgrade `/ws` → game WebSocket.
 3. WS: cookie on upgrade → `DbService.resolveUser`
 4. Gate: nickname → ship → in-game
 
-The REST API (`/api/*`) is served by the game process itself (`server/rest/`) — the same `DbService`/models as the game, intercepted before the UI handler in `bootstrap.ts`.
+The REST API (`/api/*`) is served by the game process itself (`server/rest/`) — the same `DbService` (pg Pool) as the game, intercepted before the UI handler in `bootstrap.ts`.
 
 ## Key constants
 

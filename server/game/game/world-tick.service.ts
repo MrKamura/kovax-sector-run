@@ -13,7 +13,7 @@ import { BroadcastService } from "./broadcast.service";
 import { PlayerService } from "./player.service";
 import { normalizeMonsterChoice, getMonsterProgressEntry } from "./utils";
 import { DbService } from "./db.service";
-import type { MonsterProgressEntry } from "../models/player.model";
+import type { MonsterProgressEntry } from "../models";
 
 export interface WorldTickState {
   lastWorldTick: number;
@@ -58,10 +58,7 @@ async function persistHealthForTick(
   shipChoice: string | null | undefined
 ): Promise<void> {
   try {
-    const player = await db.Player.findOne({
-      where: { userId },
-      attributes: ["monsterProgress"],
-    });
+    const player = await db.getPlayerByUserId(userId);
     const progress = (player?.monsterProgress as Record<string, unknown>) || {};
     const key = normalizeMonsterChoice(shipChoice);
     const stored = getMonsterProgressEntry(progress, key) || {};
@@ -69,14 +66,11 @@ async function persistHealthForTick(
       ...progress,
       [key]: { ...stored, health: next },
     };
-    await db.Player.update(
-      {
-        health: next,
-        lastHealthAt: new Date(),
-        monsterProgress: nextProgress as Record<string, MonsterProgressEntry>,
-      },
-      { where: { userId } }
-    );
+    await db.updatePlayer(userId, {
+      health: next,
+      lastHealthAt: new Date(),
+      monsterProgress: nextProgress as Record<string, MonsterProgressEntry>,
+    });
   } catch {
     // ignore
   }
@@ -91,17 +85,19 @@ export function runWorldTick(services: WorldTickServices, state: WorldTickState)
     const dt = Math.min((now - state.lastWorldTick) / 1000, 0.2);
     state.lastWorldTick = now;
 
-    // Проверяем, наступила ли полночь для сброса квестов
+    // Проверяем, наступила ли полночь для сброса квестов (по Москве)
     if (quest) {
-      const currentDate = new Date();
-      const currentDateString = currentDate.toISOString().split("T")[0]; // YYYY-MM-DD
+      const now = new Date();
+      const moscowOffsetMin = 180; // Москва = UTC+3
+      const mskDate = new Date(now.getTime() + moscowOffsetMin * 60000);
+      const currentDateString = mskDate.toISOString().split("T")[0]; // YYYY-MM-DD
       
-      // Сбрасываем квесты в 00:00 (проверяем изменение даты)
+      // Сбрасываем квесты в 00:00 по Москве (проверяем изменение даты)
       if (state.lastQuestResetDate !== currentDateString) {
-        const currentHour = currentDate.getHours();
-        const currentMinute = currentDate.getMinutes();
+        const currentHour = mskDate.getUTCHours();
+        const currentMinute = mskDate.getUTCMinutes();
         
-        // Сбрасываем только если прошла полночь (00:00-00:59)
+        // Сбрасываем только если прошла полночь (00:00-00:59 по Москве)
         if (currentHour === 0 && currentMinute < 60) {
           void quest.resetExpiredQuests();
           state.lastQuestResetDate = currentDateString;

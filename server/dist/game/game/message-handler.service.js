@@ -1456,7 +1456,9 @@ class MessageHandlerService {
                 return;
             }
             // Создаем новый квест указанного типа
+            console.log(`[MessageHandler] handleStartQuest: userId=${user.id}, sectorId=${presenceEntry.sectorId}, questType=${questType}`);
             const questProgress = await services.quest.createQuest(user.id, presenceEntry.sectorId, questType);
+            console.log(`[MessageHandler] handleStartQuest: createQuest returned`, questProgress ? "quest created" : "null (already completed)");
             if (questProgress) {
                 // Добавляем название сектора
                 const questWithName = { ...questProgress, sectorName };

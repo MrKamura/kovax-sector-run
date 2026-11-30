@@ -239,15 +239,12 @@ export class MessageHandlerService {
     const penaltyPercent = Math.min(100, basePercent + sectorPercent);
 
     try {
-      const playerRow = await services.db.Player.findOne({
-        where: { userId: user.id },
-        attributes: ["exp", "expToNext", "resources", "monsterProgress"],
-      });
+      const playerRow = await services.db.getPlayerByUserId(user.id);
       if (!playerRow) return;
 
-      const resources = (playerRow.resources as { scrap?: number; tokens?: number }) || { scrap: 0, tokens: 0 };
+      const resources = playerRow.resources || { scrap: 0, tokens: 0 };
       const tokens = Number(resources.tokens ?? 0) || 0;
-      const progress = (playerRow.monsterProgress as Record<string, unknown>) || {};
+      const progress = playerRow.monsterProgress || {};
       const monsterKey = normalizeMonsterChoice(entry.shipChoice);
       const stored = getMonsterProgressEntry(progress, monsterKey) || {};
       const exp = Number(stored.exp ?? playerRow.exp ?? 0) || 0;
@@ -262,7 +259,7 @@ export class MessageHandlerService {
       const newTokens = Math.max(0, tokens - lostTokens);
 
       const nextResources = {
-        scrap: Number(resources.scrap ?? 0) || 0,
+        ...resources,
         tokens: newTokens,
       };
       const nextProgress = {
@@ -270,13 +267,10 @@ export class MessageHandlerService {
         [monsterKey]: { ...stored, exp: newExp },
       };
 
-      await services.db.Player.update(
-        {
-          resources: nextResources,
-          monsterProgress: nextProgress as Record<string, { level?: number; exp?: number; expToNext?: number }>,
-        },
-        { where: { userId: user.id } }
-      );
+      await services.db.updatePlayer(user.id, {
+        resources: nextResources as any,
+        monsterProgress: nextProgress as any,
+      });
 
       entry.level = level;
       services.presence.setEntry(user.id, entry);
@@ -352,12 +346,9 @@ export class MessageHandlerService {
     let exp = 0;
     let expToNext = expToNextLevel(level);
     let resources: { scrap: number; tokens: number } = { scrap: 0, tokens: 0 };
-    const expRow = await services.db.Player.findOne({
-      where: { userId: user.id },
-      attributes: ["exp", "expToNext", "resources", "monsterProgress"],
-    });
+    const expRow = await services.db.getPlayerByUserId(user.id);
     if (expRow) {
-      const progress = (expRow.monsterProgress as Record<string, unknown>) || {};
+      const progress = expRow.monsterProgress || {};
       const stored = getMonsterProgressEntry(progress, monsterKey);
       if (stored) {
         level = Number(stored.level) || level;
@@ -367,12 +358,15 @@ export class MessageHandlerService {
         exp = Number(expRow.exp) || 0;
         expToNext = Number(expRow.expToNext) || expToNextLevel(level);
       }
-      resources = (expRow.resources as { scrap: number; tokens: number }) || resources;
+      resources = {
+        scrap: Number(expRow.resources?.scrap ?? 0) || 0,
+        tokens: Number(expRow.resources?.tokens ?? 0) || 0,
+      };
     }
     const stats = playerStatsForLevel(level, monsterKey);
     const energyCap = energyCapForLevel(level);
     const nextResources = { scrap: energyCap, tokens: Number(resources.tokens || 0) };
-    const progress = expRow ? ((expRow.monsterProgress as Record<string, unknown>) || {}) : {};
+    const progress = expRow ? expRow.monsterProgress || {} : {};
     const nextProgress = {
       ...progress,
       [monsterKey]: {
@@ -384,21 +378,17 @@ export class MessageHandlerService {
         health: stats.maxHealth,
       },
     };
-    await services.db.Player.update(
-      {
-        posX: spawnX,
-        posY: spawnY,
-        rotation,
-        sectorId: sector.id,
-        lastPositionAt: new Date(),
-        lastHealthAt: new Date(),
-        health: stats.maxHealth,
-        maxHealth: stats.maxHealth,
-        resources: nextResources,
-        monsterProgress: nextProgress as Record<string, { level?: number; exp?: number; expToNext?: number; health?: number; maxHealth?: number; damage?: number }>,
-      },
-      { where: { userId: user.id } }
-    );
+    await services.db.updatePlayer(user.id, {
+      posX: spawnX,
+      posY: spawnY,
+      rotation,
+      sectorId: sector.id,
+      lastPositionAt: new Date(),
+      lastHealthAt: new Date(),
+      health: stats.maxHealth,
+      resources: nextResources,
+      monsterProgress: nextProgress,
+    });
     const invulnerableUntil = Date.now() + 10000;
     const zone = sector.world.safeZone;
     const initialInSafeZone =
@@ -686,16 +676,13 @@ export class MessageHandlerService {
       // ignore
     }
     try {
-      await services.db.Player.update(
-        {
-          posX: spawnX,
-          posY: spawnY,
-          rotation: 0,
-          sectorId: targetSector.id,
-          lastPositionAt: new Date(),
-        },
-        { where: { userId } }
-      );
+      await services.db.updatePlayer(userId, {
+        posX: spawnX,
+        posY: spawnY,
+        rotation: 0,
+        sectorId: targetSector.id,
+        lastPositionAt: new Date(),
+      });
     } catch (err) {
       console.error("Failed to persist sector travel:", err);
     }
@@ -877,16 +864,13 @@ export class MessageHandlerService {
       console.error("Failed to load quests on sector change:", err);
     }
     try {
-      await services.db.Player.update(
-        {
-          posX: spawnX,
-          posY: spawnY,
-          rotation: 0,
-          sectorId: targetSector.id,
-          lastPositionAt: new Date(),
-        },
-        { where: { userId } }
-      );
+      await services.db.updatePlayer(userId, {
+        posX: spawnX,
+        posY: spawnY,
+        rotation: 0,
+        sectorId: targetSector.id,
+        lastPositionAt: new Date(),
+      });
     } catch (err) {
       console.error("Failed to persist sector travel:", err);
     }
@@ -908,20 +892,14 @@ export class MessageHandlerService {
       if (pickup.resource === "tokens" && (pickup.amount == null || pickup.amount > 0)) {
         const addTokens = Math.max(1, Number(pickup.amount) || 1);
         try {
-          const player = await services.db.Player.findOne({
-            where: { userId: user.id },
-            attributes: ["resources"],
-          });
+          const player = await services.db.getPlayerByUserId(user.id);
           if (player) {
-            const resources = (player.resources as { scrap?: number; tokens?: number }) || { scrap: 0, tokens: 0 };
+            const resources = player.resources || { scrap: 0, tokens: 0 };
             const nextResources = {
               scrap: Number(resources.scrap ?? 0) || 0,
               tokens: (Number(resources.tokens ?? 0) || 0) + addTokens,
             };
-            await services.db.Player.update(
-              { resources: nextResources },
-              { where: { userId: user.id } }
-            );
+            await services.db.updatePlayer(user.id, { resources: nextResources });
             services.broadcast.sendPlayerUpdate(user.id, { resources: nextResources }, services.presence);
           }
         } catch (err) {
@@ -1194,10 +1172,7 @@ export class MessageHandlerService {
                         }
                       }
                       // Обновляем ресурсы (токены уже выданы в completeQuest)
-                      const player = await services.db.Player.findOne({
-                        where: { userId: user.id },
-                        attributes: ["resources"],
-                      });
+                      const player = await services.db.getPlayerByUserId(user.id);
                       if (player) {
                         services.broadcast.sendPlayerUpdate(
                           user.id,
@@ -1565,7 +1540,9 @@ export class MessageHandlerService {
 
       // Проверяем, есть ли уже активный квест этого типа
       const allActiveQuests = await services.quest.getAllActiveQuests(user.id, presenceEntry.sectorId);
+      console.log(`[MessageHandler] handleStartQuest: userId=${user.id}, sectorId=${presenceEntry.sectorId}, questType=${questType}, allActiveQuests=${allActiveQuests.length}`);
       const activeQuestOfType = allActiveQuests.find(q => q.questType === questType);
+      console.log(`[MessageHandler] handleStartQuest: activeQuestOfType=${activeQuestOfType ? activeQuestOfType.questType + ' (id=' + activeQuestOfType.id + ')' : 'null'}`);
       
       if (activeQuestOfType) {
         // Добавляем название сектора
@@ -1624,7 +1601,9 @@ export class MessageHandlerService {
       }
 
       // Создаем новый квест указанного типа
+      console.log(`[MessageHandler] handleStartQuest: userId=${user.id}, sectorId=${presenceEntry.sectorId}, questType=${questType}`);
       const questProgress = await services.quest.createQuest(user.id, presenceEntry.sectorId, questType);
+      console.log(`[MessageHandler] handleStartQuest: createQuest returned`, questProgress ? "quest created" : "null (already completed)");
       if (questProgress) {
         // Добавляем название сектора
         const questWithName = { ...questProgress, sectorName };
@@ -1724,9 +1703,7 @@ export class MessageHandlerService {
       if (questType) {
         whereClause.questType = questType;
       }
-      const directQuestCheck = await services.db.DailyQuest.findAll({
-        where: whereClause,
-      });
+      const directQuestCheck = await services.db.getDailyQuests(whereClause);
       
       console.log(`[MessageHandler] Cancel quest request: userId=${user.id}, sectorId=${presenceEntry.sectorId}, questType=${questType}, foundActiveQuest=${!!questToCancel}, totalActiveQuests=${allActiveQuests.length}, directDbCheck=${directQuestCheck.length}`);
       
@@ -1858,10 +1835,7 @@ export class MessageHandlerService {
     }
     if (!damage) return;
 
-    const victimRow = await services.db.Player.findOne({
-      where: { userId: targetUserId },
-      attributes: ["health", "exp", "resources", "monsterProgress"],
-    });
+    const victimRow = await services.db.getPlayerByUserId(targetUserId);
     if (!victimRow) return;
     const storedHealth = Number(victimRow.health);
     const currentHealth = Number.isFinite(storedHealth) ? storedHealth : Number(victim.health || 0);
@@ -1869,10 +1843,10 @@ export class MessageHandlerService {
     const minHealth = victimInFury ? 1 : 0;
     const nextHealth = Math.max(minHealth, currentHealth - damage);
 
-    let resources = (victimRow.resources as { scrap?: number; tokens?: number }) || { scrap: 0, tokens: 0 };
+    let resources = victimRow.resources || { scrap: 0, tokens: 0 };
     const tokens = Number(resources.tokens ?? 0) || 0;
     let exp = Number(victimRow.exp ?? 0) || 0;
-    const progress = (victimRow.monsterProgress as Record<string, unknown>) || {};
+    const progress = victimRow.monsterProgress || {};
     const victimMonsterKey = normalizeMonsterChoice(victim.shipChoice);
     const storedProgress = getMonsterProgressEntry(progress, victimMonsterKey) || {};
     const nextProgress = {
@@ -1982,10 +1956,7 @@ export class MessageHandlerService {
                   }
                 }
                 // Обновляем ресурсы
-                const player = await services.db.Player.findOne({
-                  where: { userId: user.id },
-                  attributes: ["resources"],
-                });
+                const player = await services.db.getPlayerByUserId(user.id);
                 if (player) {
                   services.broadcast.sendPlayerUpdate(
                     user.id,
@@ -2048,19 +2019,13 @@ export class MessageHandlerService {
       
       try {
         if (lostTokens > 0) {
-          const killerRow = await services.db.Player.findOne({
-            where: { userId: user.id },
-            attributes: ["resources"],
-          });
-          const rawKiller = killerRow?.resources as { scrap?: number; tokens?: number } | undefined;
+          const killerRow = await services.db.getPlayerByUserId(user.id);
+          const rawKiller = killerRow?.resources;
           const killerResources = {
             scrap: Number(rawKiller?.scrap ?? 0) || 0,
             tokens: (Number(rawKiller?.tokens ?? 0) || 0) + lostTokens,
           };
-          await services.db.Player.update(
-            { resources: killerResources },
-            { where: { userId: user.id } }
-          );
+          await services.db.updatePlayer(user.id, { resources: killerResources });
           services.broadcast.sendPlayerUpdate(user.id, { resources: killerResources }, services.presence);
         }
         if (lostExp > 0) {
@@ -2099,16 +2064,13 @@ export class MessageHandlerService {
         scrap: Number(resources.scrap ?? 0) || 0,
         tokens: Number(resources.tokens ?? 0) || 0,
       };
-      await services.db.Player.update(
-        {
-          health: nextHealth,
-          lastHealthAt: new Date(),
-          exp,
-          resources: updateResources,
-          monsterProgress: nextProgress as Record<string, { level?: number; exp?: number; expToNext?: number; health?: number; maxHealth?: number; damage?: number }>,
-        },
-        { where: { userId: targetUserId } }
-      );
+      await services.db.updatePlayer(targetUserId, {
+        health: nextHealth,
+        lastHealthAt: new Date(),
+        exp,
+        resources: updateResources,
+        monsterProgress: nextProgress,
+      });
     } catch (err) {
       console.error("Failed to persist PvP damage:", err);
     }

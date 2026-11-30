@@ -42,7 +42,6 @@ function isDbConnectionError(error: unknown): boolean {
     parent?: { code?: string };
   };
   return (
-    err?.name === "SequelizeConnectionRefusedError" ||
     err?.code === "ECONNREFUSED" ||
     err?.parent?.code === "ECONNREFUSED" ||
     (err?.message ?? "").includes("ECONNREFUSED")
@@ -76,8 +75,30 @@ async function bootstrap() {
     }
     throw error;
   }
-  if (!services.db.DailyQuest) {
-    throw new Error("DbService not properly initialized (DailyQuest model missing)");
+  // Check if DB connection is working
+  try {
+    // Test the connection by querying a simple table
+    await services.db.pool.query("SELECT 1");
+  } catch (error) {
+    if (isDbConnectionError(error)) {
+      const dbUrl = (process.env.DATABASE_URL ?? "").replace(/:([^:@/]+)@/, ":***@");
+      console.error(
+        [
+          "",
+          "Could not connect to PostgreSQL (ECONNREFUSED) — the database server is not running.",
+          `Database connection: ${dbUrl || "(DATABASE_URL is not set in .env.local)"}`,
+          "",
+          "Fix it (pick one), then re-run 'yarn dev':",
+          "  1. Start the Windows service — PowerShell as Administrator:",
+          "       Start-Service postgresql-x64-14",
+          "  2. Or start the server manually:",
+          "       & 'C:\\Program Files\\PostgreSQL\\14\\bin\\pg_ctl.exe' start -D 'C:\\Program Files\\PostgreSQL\\14\\data'",
+          "",
+        ].join("\n")
+      );
+      process.exit(1);
+    }
+    throw error;
   }
   console.log("Bootstrap: game services ready");
 

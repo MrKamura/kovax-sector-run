@@ -38,7 +38,10 @@ export const handleLogin: Handler = async (req, res, ctx) => {
     sendJson(res, 400, { error: "Invalid credentials." });
     return;
   }
-  const user = await ctx.db.User.findOne({ where: { email } });
+  
+  const userResult = await ctx.db.getUserByEmail(email);
+  const user = userResult;
+  
   if (!user || !verifyPassword(password, user.passwordHash)) {
     sendJson(res, 401, { error: "Wrong email or password." });
     return;
@@ -47,6 +50,7 @@ export const handleLogin: Handler = async (req, res, ctx) => {
     sendJson(res, 500, { error: "User ID not found." });
     return;
   }
+
   const session = await createSession(ctx.db, user.id);
   sendJson(res, 200, { user: publicUser(user) }, [
     sessionCookieHeader(session.token, session.expiresAt),
@@ -61,19 +65,25 @@ export const handleRegister: Handler = async (req, res, ctx) => {
     sendJson(res, 400, { error: "Invalid credentials." });
     return;
   }
-  const existing = await ctx.db.User.findOne({ where: { email } });
-  if (existing) {
+  const existingUser = await ctx.db.getUserByEmail(email);
+  if (existingUser) {
     sendJson(res, 409, { error: "Email already used." });
     return;
   }
-  const user = await ctx.db.User.create({
+  const user = await ctx.db.createUser({
     email,
     passwordHash: hashPassword(password),
     nickname: null,
     shipChoice: null,
     musicVolume: 0.45,
     sfxVolume: 0.55,
+    chatPositionX: null,
+    chatPositionY: null,
+    chatWidth: null,
+    chatHeight: null,
+    chatOpacity: null,
   });
+  
   if (!user.id) {
     sendJson(res, 500, { error: "Failed to create user." });
     return;
@@ -158,8 +168,7 @@ export const handleChangePassword: Handler = async (req, res, ctx, auth) => {
     return;
   }
 
-  user.passwordHash = hashPassword(newPassword);
-  await user.save();
+  await ctx.db.updateUser(user.id, { passwordHash: hashPassword(newPassword) });
 
   sendJson(res, 200, { ok: true });
 };

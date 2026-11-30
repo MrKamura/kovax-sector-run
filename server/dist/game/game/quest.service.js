@@ -53,6 +53,7 @@ class QuestService {
             } : 'null');
             // If this quest type was successfully completed today, do not allow creating again until next day
             if (existingToday && existingToday.completedAt) {
+                console.log(`[QuestService] createQuest: quest already completed, existingToday.id=${existingToday.id}, completedAt=${existingToday.completedAt.toISOString()}`);
                 return null; // Квест уже успешно выполнен сегодня
             }
             // If there is an active quest of this type (not completed), return it
@@ -707,14 +708,19 @@ class QuestService {
                 return;
             }
             const now = new Date();
-            await this.db.DailyQuest.update({ completedAt: now }, {
+            // Сбросить completedAt у выполненных квестов, чтобы их можно было повторно взять завтра
+            // Важно: сбрасываем все выполненные квесты, независимо от expiresAt
+            const result = await this.db.DailyQuest.update({ completedAt: null }, {
                 where: {
-                    completedAt: null,
-                    expiresAt: {
-                        [sequelize_1.Op.lt]: now,
-                    },
+                    completedAt: { [sequelize_1.Op.ne]: null },
                 },
             });
+            console.log(`QuestService: resetExpiredQuests - reset ${result[0]} quest(s) at ${now.toISOString()}`);
+            // Проверка: сколько выполненных квестов осталось
+            const remainingCompleted = await this.db.DailyQuest.count({
+                where: { completedAt: { [sequelize_1.Op.ne]: null } },
+            });
+            console.log(`QuestService: resetExpiredQuests - ${remainingCompleted} completed quests remain`);
         }
         catch (err) {
             console.error("Failed to reset expired quests:", err);
