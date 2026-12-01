@@ -1,7 +1,9 @@
 import type { IncomingMessage, ServerResponse } from "http";
 import type { RestAuth, RestContext } from "../router";
-import { getOrCreatePlayer, expToNextLevel, statsForLevel } from "../playerRepo";
+import { getOrCreatePlayer } from "../playerRepo";
 import { readJsonBody, sendJson } from "../http";
+import { BASE_KEEPER_ID } from "../../game/shared/keeperBase";
+import { refreshPresenceAppearance } from "../../game/game/appearance.util";
 
 type Handler = (
   req: IncomingMessage,
@@ -46,7 +48,12 @@ export const handleNickname: Handler = async (req, res, ctx, auth) => {
     sendJson(res, 409, { error: "Ник уже занят." });
     return;
   }
-  await ctx.db.updateUser(user.id, { nickname });
+  const updates: { nickname: string; shipChoice?: string } = { nickname };
+  if (user.shipChoice !== BASE_KEEPER_ID) {
+    updates.shipChoice = BASE_KEEPER_ID;
+    user.shipChoice = BASE_KEEPER_ID;
+  }
+  await ctx.db.updateUser(user.id, updates);
   user.nickname = nickname;
   sendJson(res, 200, { user: publicUser(user) });
 };
@@ -139,72 +146,37 @@ export const handleSettings: Handler = async (req, res, ctx, auth) => {
   });
 };
 
-const ALLOWED_SHIPS = ["keeper19", "keeper20"] as const;
-
-export const handleShip: Handler = async (req, res, ctx, auth) => {
+/** Ship choice is locked to base keeper — no client swaps. */
+export const handleShip: Handler = async (_req, res, ctx, auth) => {
   if (!auth) {
     sendJson(res, 401, { error: "Unauthorized." });
     return;
   }
   const user = auth.user;
-  const body = (await readJsonBody(req)) as { ship?: unknown } | null;
-  const ship = body?.ship as (typeof ALLOWED_SHIPS)[number] | undefined;
-  if (!ship || !ALLOWED_SHIPS.includes(ship)) {
-    sendJson(res, 400, { error: "Unknown monster choice." });
-    return;
-  }
   if (!user.id) {
     sendJson(res, 500, { error: "User ID not found." });
     return;
   }
-  const previousChoice = user.shipChoice;
-  const player = await getOrCreatePlayer(ctx.db, user.id, previousChoice);
-  const progress = (player.monsterProgress ?? {}) as Record<
-    string,
-    {
-      level: number;
-      exp: number;
-      expToNext: number;
-      health: number;
-      maxHealth: number;
-      damage: number;
-    }
-  >;
-  if (previousChoice) {
-    const prevLevel = player.level ?? 1;
-    const prevStats = statsForLevel(prevLevel, previousChoice);
-    progress[previousChoice] = {
-      level: prevLevel,
-      exp: player.exp ?? 0,
-      expToNext: player.expToNext ?? expToNextLevel(prevLevel),
-      health: player.health ?? prevStats.maxHealth,
-      maxHealth: player.maxHealth ?? prevStats.maxHealth,
-      damage: player.damage ?? prevStats.damage,
-    };
-  }
-  if (!progress[ship]) {
-    const baseLevel = 1;
-    const stats = statsForLevel(baseLevel, ship);
-    progress[ship] = {
-      level: baseLevel,
-      exp: 0,
-      expToNext: expToNextLevel(baseLevel),
-      health: stats.maxHealth,
-      maxHealth: stats.maxHealth,
-      damage: stats.damage,
-    };
-  }
-  const nextProgress = progress[ship];
-  player.level = nextProgress.level;
-  player.exp = nextProgress.exp;
-  player.expToNext = nextProgress.expToNext;
-  player.health = nextProgress.health;
-  player.maxHealth = nextProgress.maxHealth;
-  player.damage = nextProgress.damage;
-  player.monsterProgress = progress;
-  await player.save();
 
-  await ctx.db.updateUser(user.id, { shipChoice: ship });
-  user.shipChoice = ship;
-  sendJson(res, 200, { user: publicUser(user) });
+  await getOrCreatePlayer(ctx.db, user.id, BASE_KEEPER_ID);
+
+  if (user.shipChoice !== BASE_KEEPER_ID) {
+    await ctx.db.updateUser(user.id, { shipChoice: BASE_KEEPER_ID });
+    user.shipChoice = BASE_KEEPER_ID;
+    const entry = ctx.presence?.getEntry(user.id);
+    if (entry) {
+      entry.shipChoice = BASE_KEEPER_ID;
+      entry.updatedAt = Date.now();
+      ctx.presence.setEntry(user.id, entry);
+      if (entry.sectorId) {
+        ctx.broadcast.broadcastPresence(entry.sectorId, ctx.presence);
+      }
+    }
+    void refreshPresenceAppearance(ctx, user.id);
+  }
+
+  sendJson(res, 403, {
+    error: "Keeper choice is locked.",
+    user: publicUser(user),
+  });
 };

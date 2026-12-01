@@ -7,7 +7,8 @@ Code: `server/` (game logic in `server/game/`). No DI framework — all services
 | Service | File | Role |
 |---------|------|------|
 | GameGateway | `game/game.gateway.ts` | Attach WS, auth on connect, initial world/self/presence/chat/quests |
-| MessageHandlerService | `game/message-handler.service.ts` | All inbound WS |
+| MessageHandlerService | `game/message-handler.service.ts` | All inbound WS (delegates combat to `CombatHandler`) |
+| CombatHandler | `game/handlers/combat.handler.ts` | Combat logic for `enemy_hit` and `player_hit` |
 | PresenceService | `game/presence.service.ts` | In-memory players + sockets |
 | SectorService | `game/sector.service.ts` | 25 sectors, world, BH, safe zone |
 | BroadcastService | `game/broadcast.service.ts` | Sector broadcasts |
@@ -31,13 +32,24 @@ Code: `server/` (game logic in `server/game/`). No DI framework — all services
 
 ## Presence
 
-`Map<userId, PresenceEntry>`: position, HP, sectorId, vengeance/hunted, skill state, `hasPvpQuest`. Separate `clients: Map<userId, Set<socket>>`.
+`Map<userId, PresenceEntry>`: position, HP, sectorId, vengeance/hunted, skill state, `hasPvpQuest`, `appearance` (keeper evolution cosmetics). Separate `clients: Map<userId, Set<socket>>`.
+
+Appearance: computed by `computeKeeperAppearance(level, skillLevels)` on connect / level-up / mutation purchase (`docs/keeper-evolution.md`).
 
 ## Spawn immunity
 
 - Sentinel `SPAWN_IMMUNITY_UNTIL_FIRST_ACTION = 1e15` until first action
 - Then `SPAWN_IMMUNITY_AFTER_ACTION_MS` (5s)
 - `tutorial_complete` → temporary shield (`TUTORIAL_BUFF_DURATION_MS`)
+
+## Shared game utilities
+
+`server/game/shared/` — single source of truth for formulas used by both client and server:
+
+- `utils.ts` — exports `clampLevel`, `expToNextLevel`, `playerStatsForLevel`, `energyCapForLevel` from the game core
+- `skills.ts`, `mutation.ts`, `gameDefaults.ts`, `recipes.ts` — game logic shared with the client
+
+All services (REST and WS) import from these shared modules to ensure consistent behavior.
 
 ## Inbound WS (`message.type`)
 
@@ -116,9 +128,9 @@ Source of truth: `server/game/config/constants.ts` + `server/game/game/utils.ts`
 
 - Levels 1–100; `expToNext = 100 + (lvl−1)×60`
 - `maxHealth = 100 + (lvl−1)×8`; `damage = 12 + (lvl−1)×2` (runtime `playerStatsForLevel`; legacy DB default from migration 001 was 18 + 2×(lvl−1))
-- Monster mods: keeper19 ×0.85, keeper20 ×1.2 (HP and damage)
+- Monster mods: Phase 2 — ×1.0; progression + `shipChoice` locked to `keeper19`
 - Energy cap `10 + floor((lvl−1)/3)`; mob drops `10 + (mobLvl−1)×5` tokens
-- Progress stored per monster in `players.monsterProgress`
+- Progress in `players.monsterProgress` under base keeper; shell swap removed
 
 ### Death
 
@@ -149,13 +161,20 @@ One completion per day/sector/type (Moscow UTC+3); cancelled quests are deleted;
 - Enemy level range per grade: 1–5 / 5–10 / 10–15 / 15–20 / 20–25
 - Black-hole spawn weight per grade: 1 / 0.75 / 0.5 / 0.3 / 0.15
 
+## Quests availability
+
+`QuestService.getQuestInfo` / `isQuestAvailable`: `available` means **can start a new quest** of that type (not already active, not completed today). An in-progress quest does **not** set `available: true`.
+
 ## AI bots (dev)
 
-Script: `scripts/ai-bots.ts` — 3 fake accounts that play via the same REST + `/ws` path as real clients.
+Script: `scripts/ai-bots.ts` — fake accounts that play via the same REST + `/ws` path as real clients.
+
+**Auto-start:** with `yarn dev` (non-production), bootstrap spawns bots after the server listens. Opt out: `AUTO_BOTS=0`. Count: `BOTS_COUNT` (default 3). Base URL: `BOTS_BASE_URL` or `http://localhost:$PORT`.
 
 ```bash
-yarn dev          # terminal 1
-yarn bots         # terminal 2 — default 3 bots on http://localhost:3000
+yarn dev                          # server + bots (local)
+AUTO_BOTS=0 yarn dev              # server only
+yarn bots                         # manual / second terminal still works
 yarn bots --count 3 --base http://localhost:3000
 ```
 

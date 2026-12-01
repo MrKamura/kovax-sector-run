@@ -1,5 +1,5 @@
 import { GAME_TITLE, STUDIO_NAME } from "../constants";
-import styles from "../page.module.css";
+import styles from "@/page.module.css";
 
 type SplashScreenProps = {
   fading: boolean;

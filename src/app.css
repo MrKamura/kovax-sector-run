@@ -2227,6 +2227,26 @@
   padding: 12px;
 }
 
+.mutationSkillCardHighlight {
+  border-color: #f5c76b;
+  box-shadow: 0 0 0 1px rgba(245, 199, 107, 0.35),
+    0 0 16px rgba(245, 199, 107, 0.18);
+  background: rgba(245, 199, 107, 0.08);
+  animation: mutationHighlightPulse 1.6s ease-in-out infinite;
+}
+
+@keyframes mutationHighlightPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 1px rgba(245, 199, 107, 0.35),
+      0 0 12px rgba(245, 199, 107, 0.12);
+  }
+  50% {
+    box-shadow: 0 0 0 1px rgba(245, 199, 107, 0.55),
+      0 0 20px rgba(245, 199, 107, 0.28);
+  }
+}
+
 .mutationSkillHeader {
   display: flex;
   align-items: center;

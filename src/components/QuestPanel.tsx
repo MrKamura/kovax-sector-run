@@ -1,6 +1,6 @@
 import { useEffect, useState, useRef } from "react";
 import { gameStore } from "@/store/gameStore";
-import styles from "../page.module.css";
+import styles from "@/page.module.css";
 
 interface Position {
   x: number;

@@ -4,6 +4,8 @@ exports.GameGateway = void 0;
 const ws_1 = require("ws");
 const constants_1 = require("../config/constants");
 const utils_1 = require("./utils");
+const appearance_util_1 = require("./appearance.util");
+const keeperBase_1 = require("../shared/keeperBase");
 function broadcastPresenceToSector(presence, sectorId) {
     const now = Date.now();
     const players = Array.from(presence.presence.values())
@@ -97,12 +99,8 @@ class GameGateway {
         let savedSectorId = null;
         if (!existingPresence) {
             try {
-                const playerRow = await db.Player.findOne({
-                    where: { userId: user.id },
-                    attributes: ["posX", "posY", "rotation", "sectorId", "health", "maxHealth", "level", "exp", "expToNext", "damage", "monsterProgress"],
-                });
-                if (playerRow) {
-                    const row = playerRow.get();
+                const row = await db.getPlayerByUserId(user.id);
+                if (row) {
                     posX = Number(row.posX) || 0;
                     posY = Number(row.posY) || 0;
                     rotation = Number(row.rotation) || 0;
@@ -135,11 +133,17 @@ class GameGateway {
         }
         // Новые игроки (уровень 1) всегда появляются в белом секторе L1-01
         const whiteSector = sectorService.getSectorByLevelAndGrade(1, 1);
-        const assignedSector = existingPresence && sectorService.sectors.has(existingPresence.sectorId)
+        const savedIsCanonical = !!savedSectorId &&
+            sectorService.sectors.has(savedSectorId) &&
+            /^L[1-5]-0[1-5]$/.test(savedSectorId);
+        const presenceIsCanonical = !!existingPresence?.sectorId &&
+            sectorService.sectors.has(existingPresence.sectorId) &&
+            /^L[1-5]-0[1-5]$/.test(existingPresence.sectorId);
+        const assignedSector = presenceIsCanonical
             ? sectorService.sectors.get(existingPresence.sectorId)
             : level === 1
                 ? (whiteSector ?? sectorService.findOrCreateSector(1, undefined, presence))
-                : savedSectorId && sectorService.sectors.has(savedSectorId)
+                : savedIsCanonical
                     ? sectorService.sectors.get(savedSectorId)
                     : (whiteSector ?? sectorService.findOrCreateSector(1, undefined, presence));
         ws.userId = user.id;
@@ -168,10 +172,20 @@ class GameGateway {
         catch {
             // ignore
         }
+        if (user.shipChoice !== keeperBase_1.BASE_KEEPER_ID) {
+            user.shipChoice = keeperBase_1.BASE_KEEPER_ID;
+            try {
+                await db.updateUser(user.id, { shipChoice: keeperBase_1.BASE_KEEPER_ID });
+            }
+            catch {
+                /* non-fatal */
+            }
+        }
+        const appearance = await (0, appearance_util_1.computeAppearanceForUser)({ db }, user.id, level);
         const entry = {
             userId: user.id,
             nickname: user.nickname,
-            shipChoice: user.shipChoice,
+            shipChoice: keeperBase_1.BASE_KEEPER_ID,
             x: boundedX,
             y: boundedY,
             rotation,
@@ -190,6 +204,7 @@ class GameGateway {
             vengeanceExpiresAt: existingPresence?.vengeanceExpiresAt,
             huntedByUserId: existingPresence?.huntedByUserId,
             huntedExpiresAt: existingPresence?.huntedExpiresAt,
+            appearance,
         };
         presence.setEntry(user.id, entry);
         broadcastPresenceToSector(presence, assignedSector.id);

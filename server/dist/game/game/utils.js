@@ -6,6 +6,7 @@ exports.playerStatsForLevel = playerStatsForLevel;
 exports.getMonsterProgressEntry = getMonsterProgressEntry;
 exports.generateSectorName = generateSectorName;
 const constants_1 = require("../config/constants");
+const keeperBase_1 = require("../shared/keeperBase");
 exports.worldSeed = Date.now() % 100000;
 const mulberry32 = (seed) => {
     let t = seed >>> 0;
@@ -43,12 +44,17 @@ function playerStatsForLevel(level, shipChoice) {
         damage: Math.round(stats.damage * mod.damage),
     };
 }
-const normalizeMonsterChoice = (choice) => choice === "keeper20" ? "keeper20" : "keeper19";
+/** Phase 2: progression always under the base keeper; shipChoice is cosmetic only. */
+const normalizeMonsterChoice = (choice) => (0, keeperBase_1.progressKeeperId)(choice);
 exports.normalizeMonsterChoice = normalizeMonsterChoice;
 function getMonsterProgressEntry(progress, key) {
     if (!progress || typeof progress !== "object")
         return null;
-    const entry = progress[key];
+    let entry = progress[key];
+    // Legacy: if base blob missing but keeper20 exists, read it once
+    if ((!entry || typeof entry !== "object") && key === keeperBase_1.BASE_KEEPER_ID && progress.keeper20) {
+        entry = progress.keeper20;
+    }
     if (!entry || typeof entry !== "object")
         return null;
     return entry;
@@ -58,7 +64,7 @@ const enemyStatsForLevel = (level) => ({
     damage: constants_1.BASE_ENEMY_DAMAGE + Math.max(0, level - 1) * 1,
 });
 exports.enemyStatsForLevel = enemyStatsForLevel;
-const energyCapForLevel = (level) => constants_1.BASE_ENERGY_CAP + Math.floor(Math.max(0, level - 1) / 3);
+const energyCapForLevel = (level) => constants_1.BASE_ENERGY_CAP + Math.floor(Math.max(0, level - 1) / constants_1.ENERGY_CAP_PER_LEVEL);
 exports.energyCapForLevel = energyCapForLevel;
 const tokensForMobLevel = (level) => {
     const L = Math.max(1, Number(level) || 1);

@@ -1,6 +1,5 @@
 
-
-import { useState, useEffect } from "react";
+import { useMemo, useState, useEffect } from "react";
 import { useGameStore } from "@/store/gameStore";
 import { getSkillDef } from "../../server/game/shared/skills";
 import {
@@ -10,7 +9,7 @@ import {
   getEffectiveEnergyCost,
   formatDuration,
 } from "../../server/game/shared/mutation";
-import styles from "../page.module.css";
+import styles from "@/page.module.css";
 
 export function MutationButton() {
   const player = useGameStore((s) => s.player);
@@ -32,10 +31,18 @@ export function MutationButton() {
     void loadMutation();
   }, [isOpen, loadMutation]);
 
+  // Keep upgrade timers / affordability badge fresh while closed
   useEffect(() => {
     const t = setInterval(() => setCurrentTime(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
+
+  useEffect(() => {
+    const t = setInterval(() => {
+      void loadMutation();
+    }, 15000);
+    return () => clearInterval(t);
+  }, [loadMutation]);
 
   const handlePurchase = async (skillId: string) => {
     if (loading) return;
@@ -58,8 +65,36 @@ export function MutationButton() {
   };
 
   const upgradeInProgress = mutations.upgradeInProgress;
-  const upgradingNow = upgradeInProgress && upgradeInProgress.endsAt > currentTime;
-  const remainingMs = upgradingNow ? upgradeInProgress!.endsAt - currentTime : 0;
+  const upgradingNow = !!(upgradeInProgress && upgradeInProgress.endsAt > currentTime);
+  const remainingMs = upgradingNow && upgradeInProgress
+    ? upgradeInProgress.endsAt - currentTime
+    : 0;
+
+  const skillActions = useMemo(() => {
+    const actionable = new Set<string>();
+    for (const skillId of MUTATION_SKILL_IDS) {
+      const purchased = mutations.purchasedSkills.includes(skillId);
+      const level = Math.max(
+        0,
+        Math.min(MUTATION_MAX_LEVEL, mutations.skillLevels[skillId] ?? 0)
+      );
+      if (!purchased) {
+        const level1Cost = getSkillLevelCost(skillId, 1);
+        if (level1Cost && tokens >= level1Cost.tokens) {
+          actionable.add(skillId);
+        }
+        continue;
+      }
+      if (level >= MUTATION_MAX_LEVEL || upgradingNow) continue;
+      const nextCost = getSkillLevelCost(skillId, level + 1);
+      if (nextCost && tokens >= nextCost.tokens) {
+        actionable.add(skillId);
+      }
+    }
+    return actionable;
+  }, [mutations.purchasedSkills, mutations.skillLevels, tokens, upgradingNow]);
+
+  const showActionBadge = skillActions.size > 0;
 
   return (
     <div style={{ position: "relative" }}>
@@ -70,6 +105,9 @@ export function MutationButton() {
         title="Мутации — покупка и улучшение навыков"
       >
         <span className={styles.mutationButtonIcon}>🧬</span>
+        {showActionBadge && (
+          <span className={styles.questButtonBadge}>!</span>
+        )}
       </button>
 
       {isOpen && (
@@ -123,6 +161,10 @@ export function MutationButton() {
                 const nextLevel = level + 1;
                 const level1Cost = getSkillLevelCost(skillId, 1);
                 const nextLevelCost = getSkillLevelCost(skillId, nextLevel);
+                const canPurchase =
+                  !purchased &&
+                  level1Cost != null &&
+                  tokens >= level1Cost.tokens;
                 const canUpgrade =
                   purchased &&
                   level >= 1 &&
@@ -130,13 +172,19 @@ export function MutationButton() {
                   !upgradingNow &&
                   nextLevelCost != null &&
                   tokens >= nextLevelCost.tokens;
+                const highlight = skillActions.has(skillId);
                 const energyCost =
                   def != null && level >= 1
                     ? getEffectiveEnergyCost(def.energyCost, level)
                     : 0;
 
                 return (
-                  <div key={skillId} className={styles.mutationSkillCard}>
+                  <div
+                    key={skillId}
+                    className={`${styles.mutationSkillCard}${
+                      highlight ? ` ${styles.mutationSkillCardHighlight}` : ""
+                    }`}
+                  >
                     <div className={styles.mutationSkillHeader}>
                       {def?.icon && (
                         <img
@@ -151,6 +199,7 @@ export function MutationButton() {
                       <div className={styles.mutationSkillInfo}>
                         <span className={styles.mutationSkillName}>
                           {def?.name ?? skillId}
+                          {highlight ? " !" : ""}
                         </span>
                         {purchased && (
                           <span className={styles.mutationSkillLevel}>
@@ -167,7 +216,7 @@ export function MutationButton() {
                           disabled={
                             loading !== null ||
                             level1Cost == null ||
-                            tokens < level1Cost.tokens
+                            !canPurchase
                           }
                           onClick={() => handlePurchase(skillId)}
                         >

@@ -1,45 +1,9 @@
 import { useState, useEffect, useMemo } from "react";
-import { useGameStore } from "@/store/gameStore";
-import styles from "../page.module.css";
+import { useGameStore, gameStore } from "@/store/gameStore";
+import { getCurrentSocket, setGlobalSocket } from "@/lib/globalSocket";
+import styles from "@/page.module.css";
 
-// Глобальная переменная для хранения socket (устанавливается из PhaserArena)
-let globalSocket: WebSocket | null = null;
-
-export function setGlobalSocket(socket: WebSocket | null) {
-  globalSocket = socket;
-  // Также обновляем глобальную переменную на window
-  if (typeof window !== "undefined") {
-    (window as any).kovaxGlobalSocket = socket;
-  }
-    
-  // Логирование для отладки
-  console.log("Global socket updated:", socket?.readyState, socket);
-}
-
-// Функция для получения текущего сокета (проверяет оба источника)
-export function getCurrentSocket(): WebSocket | null {
-  // Сначала проверяем нашу глобальную переменную
-  if (globalSocket && globalSocket.readyState === WebSocket.OPEN) {
-    return globalSocket;
-  }
-    
-  // Если наша переменная пустая, закрыта или не инициализирована, пробуем window
-  if (typeof window !== "undefined" && (window as any).kovaxGlobalSocket) {
-    const windowSocket = (window as any).kovaxGlobalSocket as WebSocket;
-    if (windowSocket.readyState === WebSocket.OPEN) {
-      globalSocket = windowSocket; // Сохраняем ссылку
-      console.log("Using window socket:", windowSocket);
-      return windowSocket;
-    }
-  }
-    
-  console.log("No open socket available, global:", globalSocket?.readyState, "window:", (window as any).kovaxGlobalSocket?.readyState);
-  return null;
-}
-
-export function getGlobalSocket(): WebSocket | null {
-  return globalSocket;
-}
+export { getCurrentSocket, getGlobalSocket, setGlobalSocket } from "@/lib/globalSocket";
 
 interface QuestInfo {
   sectorId: string;
@@ -53,7 +17,6 @@ interface QuestInfo {
 
 export function QuestButton() {
   const activeQuests = useGameStore((s) => s.activeQuests);
-  const questAvailable = useGameStore((s) => s.questAvailable);
   const currentSectorQuestInfo = useGameStore((s) => s.currentSectorQuestInfo);
   const currentSectorPvpAllowed = useGameStore((s) => s.currentSectorPvpAllowed);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -98,8 +61,7 @@ export function QuestButton() {
     
     const onClose = () => {
       console.log("Socket closed");
-      globalSocket = null;
-      (window as any).kovaxGlobalSocket = null;
+      setGlobalSocket(null);
     };
     
     const onError = (error: Event) => {
@@ -142,39 +104,62 @@ export function QuestButton() {
     const mobQuestInfo = sectorInfo.questInfo?.mob_kills;
     const pvpQuestInfo = sectorInfo.questInfo?.pvp_kills;
     
-    // Добавляем квест на убийство мобов
+    // available = можно взять сейчас (не активен и сервер говорит, что тип ещё не закрыт сегодня)
+    const mobCanTake =
+      !activeMobQuest &&
+      (mobQuestInfo
+        ? mobQuestInfo.available && !mobQuestInfo.completedAt
+        : sectorInfo.available && !sectorInfo.completedAt);
+
     questsList.push({
       sectorId: sectorInfo.sectorId,
       sectorName: sectorInfo.sectorName,
       questType: "mob_kills",
-      available: mobQuestInfo 
-        ? mobQuestInfo.available && !activeMobQuest?.completedAt
-        : sectorInfo.available && !activeMobQuest?.completedAt,
-      completedAt: activeMobQuest?.completedAt || mobQuestInfo?.completedAt || sectorInfo.completedAt || null,
-      timeUntilReset: activeMobQuest?.completedAt 
-        ? (() => {
+      available: mobCanTake,
+      completedAt:
+        activeMobQuest?.completedAt ||
+        mobQuestInfo?.completedAt ||
+        (!mobCanTake && !activeMobQuest ? sectorInfo.completedAt : null) ||
+        null,
+      timeUntilReset: mobQuestInfo?.completedAt
+        ? mobQuestInfo.timeUntilReset ??
+          (() => {
             const now = new Date();
-            const tomorrowStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+            const tomorrowStart = new Date(
+              now.getFullYear(),
+              now.getMonth(),
+              now.getDate() + 1
+            );
             return Math.max(0, tomorrowStart.getTime() - currentTime);
           })()
         : mobQuestInfo?.timeUntilReset ?? sectorInfo.timeUntilReset,
       isActive: !!activeMobQuest,
     });
-    
+
     // Добавляем PvP квест только если в текущем секторе разрешён PvP (не белый сектор)
     if (currentSectorPvpAllowed) {
+      const pvpCanTake =
+        !activePvpQuest &&
+        (pvpQuestInfo
+          ? pvpQuestInfo.available && !pvpQuestInfo.completedAt
+          : sectorInfo.available);
+
       questsList.push({
         sectorId: sectorInfo.sectorId,
         sectorName: sectorInfo.sectorName,
         questType: "pvp_kills",
-        available: pvpQuestInfo 
-          ? pvpQuestInfo.available && !activePvpQuest?.completedAt
-          : sectorInfo.available && !activePvpQuest?.completedAt,
-        completedAt: activePvpQuest?.completedAt || pvpQuestInfo?.completedAt || null,
-        timeUntilReset: activePvpQuest?.completedAt 
-          ? (() => {
+        available: pvpCanTake,
+        completedAt:
+          activePvpQuest?.completedAt || pvpQuestInfo?.completedAt || null,
+        timeUntilReset: pvpQuestInfo?.completedAt
+          ? pvpQuestInfo.timeUntilReset ??
+            (() => {
               const now = new Date();
-              const tomorrowStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+              const tomorrowStart = new Date(
+                now.getFullYear(),
+                now.getMonth(),
+                now.getDate() + 1
+              );
               return Math.max(0, tomorrowStart.getTime() - currentTime);
             })()
           : pvpQuestInfo?.timeUntilReset ?? null,
@@ -183,7 +168,12 @@ export function QuestButton() {
     }
 
     return questsList;
-  }, [activeQuests, questAvailable, currentSectorQuestInfo, currentSectorPvpAllowed, currentTime]);
+  }, [activeQuests, currentSectorQuestInfo, currentSectorPvpAllowed, currentTime]);
+
+  const canTakeAnyQuest = useMemo(
+    () => quests.some((q) => q.available && !q.isActive),
+    [quests]
+  );
 
   const handleStartQuest = (questType: "mob_kills" | "pvp_kills") => {
     // Попробуем отправить запрос на квест, если сокет доступен
@@ -314,8 +304,9 @@ export function QuestButton() {
   };
 
   const handleCancelQuest = () => {
-    if (globalSocket && globalSocket.readyState === WebSocket.OPEN && selectedQuest) {
-      globalSocket.send(JSON.stringify({ 
+    const socket = getCurrentSocket();
+    if (socket && selectedQuest) {
+      socket.send(JSON.stringify({ 
         type: "cancel_quest",
         questType: selectedQuest.questType 
       }));
@@ -398,7 +389,7 @@ export function QuestButton() {
         title={isSocketReady ? "Ежедневный квест" : "Подключение к серверу..."}
       >
         <span className={styles.questButtonIcon}>📋</span>
-        {questAvailable && isSocketReady && (
+        {canTakeAnyQuest && isSocketReady && (
           <span className={styles.questButtonBadge}>!</span>
         )}
       </button>

@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from "http";
-import type { DbService } from "../game/game/db.service";
+import type { GameServices } from "../container";
 import type { UserModel } from "../game/models";
 import { getUserFromSession } from "./auth";
 import { sendJson } from "./http";
@@ -21,7 +21,8 @@ import {
 } from "./routes/player.routes";
 import { handleMutation, handleSkills } from "./routes/skill.routes";
 
-export type RestContext = { db: DbService };
+/** Full game services (bootstrap passes createGameServices()). */
+export type RestContext = GameServices;
 
 /** Authenticated session for a REST request (null when unauthenticated). */
 export type RestAuth = { user: UserModel; token: string };

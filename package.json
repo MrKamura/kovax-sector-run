@@ -11,6 +11,7 @@
     "migrate": "node server/run-migrations.js",
     "reset-quests": "node server/reset-user-quests.js",
     "bots": "tsx scripts/ai-bots.ts",
+    "create-admin": "tsx scripts/create-admin.ts",
     "lint": "eslint"
   },
   "dependencies": {

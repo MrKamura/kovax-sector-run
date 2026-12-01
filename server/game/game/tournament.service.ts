@@ -109,6 +109,32 @@ export class TournamentService {
     return row;
   }
 
+  /** Snapshot for keeper evolution playstyle (week + totals). */
+  async getPlaystyleKillStats(userId: number): Promise<{
+    mobKillsWeek: number;
+    mobKillsTotal: number;
+    pvpKillsWeek: number;
+    pvpKillsTotal: number;
+    revengeKillsWeek: number;
+  }> {
+    const empty = {
+      mobKillsWeek: 0,
+      mobKillsTotal: 0,
+      pvpKillsWeek: 0,
+      pvpKillsTotal: 0,
+      revengeKillsWeek: 0,
+    };
+    const row = await this.getOrCreateStats(userId);
+    if (!row) return empty;
+    return {
+      mobKillsWeek: Number(row.monster_kills_week) || 0,
+      mobKillsTotal: Number(row.monster_kills_total) || 0,
+      pvpKillsWeek: Number(row.pvp_kills_week) || 0,
+      pvpKillsTotal: Number(row.pvp_kills_total) || 0,
+      revengeKillsWeek: Number(row.revenge_kills_week) || 0,
+    };
+  }
+
   async recordMobKill(userId: number, mobLevel: number = 1): Promise<void> {
     const row = await this.getOrCreateStats(userId);
     if (!row) return;

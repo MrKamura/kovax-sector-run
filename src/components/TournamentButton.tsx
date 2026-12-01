@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useGameStore } from "@/store/gameStore";
-import { getGlobalSocket } from "./QuestButton";
-import styles from "../page.module.css";
+import { getCurrentSocket } from "./QuestButton";
+import styles from "@/page.module.css";
 
 const RATING_CATEGORIES = [
   { id: "rating_total", label: "Общий рейтинг" },
@@ -43,7 +43,7 @@ export function TournamentButton() {
   const [loading, setLoading] = useState(false);
 
   const fetchLeaderboard = useCallback((cat: string) => {
-    const socket = getGlobalSocket();
+    const socket = getCurrentSocket();
     if (!socket || socket.readyState !== WebSocket.OPEN) {
       setList([]);
       setLoading(false);

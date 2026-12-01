@@ -1,0 +1,264 @@
+/**
+ * Keeper visual evolution — cosmetics from level, mutation skills, and playstyle.
+ * Does NOT alter combat formulas; collisionScale is capped for fairness.
+ */
+
+export type KeeperArchetype =
+  | "base"
+  | "predator"
+  | "hunter"
+  | "warden"
+  | "anomaly"
+  | "berserk";
+
+export type KeeperAccent =
+  | "beam"
+  | "shield"
+  | "haste"
+  | "heal"
+  | "fury"
+  | "warp"
+  | "gravity";
+
+/** Runtime / persisted playstyle signals (Phase 3). */
+export type KeeperPlaystyle = {
+  mobKillsWeek?: number;
+  mobKillsTotal?: number;
+  pvpKillsWeek?: number;
+  pvpKillsTotal?: number;
+  revengeKillsWeek?: number;
+  healUses?: number;
+  shieldUses?: number;
+  furyUses?: number;
+  warpUses?: number;
+  gravityUses?: number;
+  hasteUses?: number;
+};
+
+export type KeeperAppearance = {
+  sizeTier: 1 | 2 | 3 | 4 | 5;
+  /** Visual sprite scale multiplier (on top of ship base scale). */
+  scale: number;
+  /** Hitbox scale multiplier — capped below visual scale. */
+  collisionScale: number;
+  /** Phaser tint 0xRRGGBB */
+  tint: number;
+  /** Aura alpha 0..1 */
+  glow: number;
+  archetype: KeeperArchetype;
+  accents: KeeperAccent[];
+};
+
+export const EMPTY_PLAYSTYLE_COUNTERS = {
+  healUses: 0,
+  shieldUses: 0,
+  furyUses: 0,
+  warpUses: 0,
+  gravityUses: 0,
+  hasteUses: 0,
+} as const;
+
+const SKILL_ACCENT: Record<string, KeeperAccent> = {
+  continuous_laser: "beam",
+  immunity_5s: "shield",
+  movement_speed_5s: "haste",
+  healing_5s: "heal",
+  fury_7s: "fury",
+  teleport_3s: "warp",
+  gravity_pit: "gravity",
+};
+
+const ARCHETYPE_TINT: Record<KeeperArchetype, number> = {
+  base: 0xffffff,
+  predator: 0xff6b4a,
+  hunter: 0xf1c40f,
+  warden: 0x5dade2,
+  anomaly: 0xb07cff,
+  berserk: 0xe74c3c,
+};
+
+function sizeTierFromLevel(level: number): 1 | 2 | 3 | 4 | 5 {
+  const lv = Math.max(1, Math.min(100, Math.floor(level || 1)));
+  if (lv >= 80) return 5;
+  if (lv >= 55) return 4;
+  if (lv >= 35) return 3;
+  if (lv >= 15) return 2;
+  return 1;
+}
+
+function levelOf(skillLevels: Record<string, number>, id: string): number {
+  const n = Number(skillLevels[id] ?? 0);
+  return Number.isFinite(n) ? Math.max(0, Math.min(5, Math.floor(n))) : 0;
+}
+
+function n(v: unknown): number {
+  const x = Number(v ?? 0);
+  return Number.isFinite(x) && x > 0 ? x : 0;
+}
+
+/** Soft weight so early skill builds still matter vs raw kill counts. */
+function soft(count: number, mult = 1): number {
+  return Math.log1p(Math.max(0, count)) * mult;
+}
+
+function pickArchetype(
+  skillLevels: Record<string, number>,
+  playstyle: KeeperPlaystyle = {}
+): KeeperArchetype {
+  const beam = levelOf(skillLevels, "continuous_laser");
+  const fury = levelOf(skillLevels, "fury_7s");
+  const shield = levelOf(skillLevels, "immunity_5s");
+  const heal = levelOf(skillLevels, "healing_5s");
+  const haste = levelOf(skillLevels, "movement_speed_5s");
+  const warp = levelOf(skillLevels, "teleport_3s");
+  const gravity = levelOf(skillLevels, "gravity_pit");
+
+  const mobW = soft(n(playstyle.mobKillsWeek), 1.1) + soft(n(playstyle.mobKillsTotal), 0.35);
+  const pvpW = soft(n(playstyle.pvpKillsWeek), 1.6) + soft(n(playstyle.pvpKillsTotal), 0.45);
+  const revengeW = soft(n(playstyle.revengeKillsWeek), 2);
+  const healW = soft(n(playstyle.healUses), 1.4);
+  const shieldW = soft(n(playstyle.shieldUses), 1.4);
+  const furyW = soft(n(playstyle.furyUses), 1.5);
+  const warpW = soft(n(playstyle.warpUses), 1.6);
+  const gravityW = soft(n(playstyle.gravityUses), 1.3);
+  const hasteW = soft(n(playstyle.hasteUses), 1.2);
+
+  const scores: Record<KeeperArchetype, number> = {
+    base: 0,
+    // PvE farmer / beam build
+    predator: beam * 2 + fury + mobW * 1.2 + soft(n(playstyle.mobKillsWeek), 0.4),
+    // Aggressive PvP + fury
+    berserk: fury * 3 + beam + furyW * 1.4 + pvpW * 0.7,
+    // Defense / sustain
+    warden: shield * 2 + heal * 2 + healW + shieldW,
+    // PvP hunter / mobility pressure
+    hunter: haste * 2 + gravity + pvpW * 1.3 + revengeW + hasteW * 0.8,
+    // Utility / control
+    anomaly: warp * 3 + gravity * 2 + warpW + gravityW,
+  };
+
+  let best: KeeperArchetype = "base";
+  let bestScore = 0;
+  for (const key of Object.keys(scores) as KeeperArchetype[]) {
+    if (key === "base") continue;
+    if (scores[key] > bestScore) {
+      bestScore = scores[key];
+      best = key;
+    }
+  }
+  // Need a little signal so fresh accounts stay "base"
+  return bestScore >= 1.5 ? best : "base";
+}
+
+function collectAccents(skillLevels: Record<string, number>): KeeperAccent[] {
+  const ranked: { accent: KeeperAccent; lvl: number }[] = [];
+  for (const [skillId, accent] of Object.entries(SKILL_ACCENT)) {
+    const lvl = levelOf(skillLevels, skillId);
+    if (lvl > 0) ranked.push({ accent, lvl });
+  }
+  ranked.sort((a, b) => b.lvl - a.lvl);
+  const out: KeeperAccent[] = [];
+  for (const r of ranked) {
+    if (!out.includes(r.accent)) out.push(r.accent);
+    if (out.length >= 4) break;
+  }
+  return out;
+}
+
+export function normalizePlaystyle(raw: unknown): KeeperPlaystyle {
+  const o = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
+  return {
+    mobKillsWeek: n(o.mobKillsWeek),
+    mobKillsTotal: n(o.mobKillsTotal),
+    pvpKillsWeek: n(o.pvpKillsWeek),
+    pvpKillsTotal: n(o.pvpKillsTotal),
+    revengeKillsWeek: n(o.revengeKillsWeek),
+    healUses: n(o.healUses),
+    shieldUses: n(o.shieldUses),
+    furyUses: n(o.furyUses),
+    warpUses: n(o.warpUses),
+    gravityUses: n(o.gravityUses),
+    hasteUses: n(o.hasteUses),
+  };
+}
+
+/** Pure function — safe for client and server. */
+export function computeKeeperAppearance(
+  level: number,
+  skillLevels: Record<string, number> = {},
+  playstyle: KeeperPlaystyle = {}
+): KeeperAppearance {
+  const sizeTier = sizeTierFromLevel(level);
+  const levels = skillLevels ?? {};
+  let skillSum = 0;
+  for (const id of Object.keys(levels)) {
+    skillSum += levelOf(levels, id);
+  }
+
+  const style = normalizePlaystyle(playstyle);
+  const archetype = pickArchetype(levels, style);
+  const accents = collectAccents(levels);
+
+  const rawScale = 1 + (sizeTier - 1) * 0.07 + Math.min(15, skillSum) * 0.012;
+  const scale = Math.max(1, Math.min(1.5, Number(rawScale.toFixed(3))));
+  const collisionScale = Math.max(1, Math.min(1.25, Number(Math.min(scale, 1.25).toFixed(3))));
+  const glow = Math.max(
+    0,
+    Math.min(1, accents.length * 0.18 + (sizeTier - 1) * 0.08 + (archetype === "base" ? 0 : 0.08))
+  );
+
+  return {
+    sizeTier,
+    scale,
+    collisionScale,
+    tint: ARCHETYPE_TINT[archetype],
+    glow,
+    archetype,
+    accents,
+  };
+}
+
+export function appearanceEquals(
+  a?: KeeperAppearance | null,
+  b?: KeeperAppearance | null
+): boolean {
+  if (!a && !b) return true;
+  if (!a || !b) return false;
+  return (
+    a.sizeTier === b.sizeTier &&
+    a.scale === b.scale &&
+    a.collisionScale === b.collisionScale &&
+    a.tint === b.tint &&
+    a.glow === b.glow &&
+    a.archetype === b.archetype &&
+    a.accents.join(",") === b.accents.join(",")
+  );
+}
+
+export type PlaystyleCounterKey =
+  | "healUses"
+  | "shieldUses"
+  | "furyUses"
+  | "warpUses"
+  | "gravityUses"
+  | "hasteUses";
+
+export function playstyleKeyForSkillMessage(type: string): PlaystyleCounterKey | null {
+  switch (type) {
+    case "skill_healing":
+      return "healUses";
+    case "skill_immunity":
+      return "shieldUses";
+    case "skill_fury":
+      return "furyUses";
+    case "skill_teleport":
+      return "warpUses";
+    case "skill_gravity_pit":
+      return "gravityUses";
+    case "skill_acceleration":
+    case "skill_movement":
+      return "hasteUses";
+    default:
+      return null;
+  }
+}

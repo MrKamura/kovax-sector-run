@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useGameStore } from "@/store/gameStore";
 import { getCurrentSocket } from "./QuestButton";
-import styles from "../page.module.css";
+import styles from "@/page.module.css";
 
 const GRADE_META: Record<number, { title: string; color: string }> = {
   1: { title: "Белый", color: "#ffffff" },

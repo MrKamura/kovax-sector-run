@@ -1,6 +1,6 @@
 import { getSkillDef } from "../../server/game/shared/skills";
 import { getEffectiveEnergyCost } from "../../server/game/shared/mutation";
-import styles from "../page.module.css";
+import styles from "@/page.module.css";
 
 type PlayerPanelProps = {
   nickname: string | null;

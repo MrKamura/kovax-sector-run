@@ -1,8 +1,20 @@
-﻿# Native UI Components
+﻿# Native UI Components (QUARANTINE - frozen draft)
+
+> ⚠️ **QUARANTINE STATUS: DO NOT USE IN PRODUCTION**
+> 
+> This code is **frozen** and **NOT PART OF LIVE GAME UI**. Canonical UI = React (`index.html` → `src/main.tsx` → `src/App.tsx`).
+> 
+> **Known issues:**
+> - `PlayerPanel.ts` is **NOT** a player HUD - it's a duplicate of `AuthScreen.ts`
+> - Many components are incomplete stubs
+> - No integration with game state or WebSocket
+> - Some files may have encoding issues (mixed UTF-8)
+> 
+> **Do NOT import or use these components in production code.** See [docs/MIGRATION.md](./MIGRATION.md) for React-based UI architecture.
 
 ## Overview
 
-The game uses **NativeX** - a custom native JS UI library for gradual migration from React.
+**NativeX** — экспериментальная native JS UI-библиотека (заброшенный набросок миграции с React).
 
 ## Structure
 

@@ -1,135 +1,43 @@
-# Миграция с React на нативный JS
+# Миграция React → Native JS: ЗАМОРОЖЕНА
 
-## Обзор
+> **Статус: canonical UI = React.** `index.html` → `src/main.tsx` → `src/App.tsx`.
+> Native-ветка (nativeX) — **экспериментальный замороженный черновик**, не подключена к приложению.
+> Никакой «постепенной миграции» сейчас не происходит.
+> 
+> **Не развивать без отдельного продуктивного решения.**
 
-Этот проект постепенно мигрируется с React на нативный JavaScript. Миграция происходит постепенно, чтобы сохранить обратную совместимость и минимизировать риски.
+## Фактическое состояние
 
-## Структура
+- Live UI целиком на React: `src/App.tsx`, `src/components/*.tsx`, Zustand-store `src/store/gameStore.ts`.
+- `src/components/nativeX/`, `src/native/`, `src/store/nativeStore.ts`, `src/hooks/native*.ts` —
+  параллельный черновик. Не импортируется из live-пути, не собирается в `index.html`.
+- Черновик **не является** готовым портом React-UI: часть файлов `nativeX` побита по кодировке,
+  `PlayerPanel.ts` — не порт React-`PlayerPanel`, а самостоятельная заготовка.
+- Экран выбора кипера в native-черновике (`ShipSelectScreen.ts`) устарел: `shipChoice` залочен на `keeper19`.
 
-### React (старый)
-- `src/main.tsx` — React entry point
-- `src/App.tsx` — React компоненты
-- `src/components/` — React компоненты (*.tsx)
+## Quarantine (не развивать без отдельного решения)
 
-### Native JS (новый)
-- `src/main-native.ts` — Native entry point
-- `src/components/nativeX/` — Native компоненты (*.ts)
-- `src/native/` — Native core модули
-- `src/store/nativeStore.ts` — Native store (аналог Zustand)
+| Файл | Что это | Почему мёртвый |
+|------|---------|----------------|
+| `src/main.ts` | entry native-черновика → `NativeApp` | `index.html` грузит `src/main.tsx`, не его |
+| `src/main-native.ts` | второй entry-дубль | никто не импортирует (только закомментированная строка в истории) |
+| `src/native/main.ts` | пример-заготовка | никто не импортирует |
+| `src/migration.ts` | «миграционная фабрика» | никто не импортирован; миграция остановлена |
+| `src/config.ts` | переключатель `useReactUI` | `main.tsx` больше его не читает; всегда React |
 
-## Архитектура
+Все они помечены баннером `⚠️ QUARANTINE` в шапке файла.
 
-### Component Base Class
-Все native компоненты расширяют базовый класс `Component`:
-- `createRootElement()` — создание DOM элемента
-- `render()` — рендеринг состояния
-- `attachEventListeners()` / `detachEventListeners()` — управление событиями
-- `show()` / `hide()` / `isVisible()` — видимость
-- `destroy()` — очистка
+## Если к native когда-нибудь вернутся
 
-### Store API
-Native store предоставляет Zustand-совместимый API без React зависимостей:
-- `createNativeStore<T>(initial)` — создание store
-- `store.getState()` — получение состояния
-- `store.setState()` — обновление состояния
-- `store.subscribe()` — подписка на изменения
+Прежний план «миграции» (чеклисты «компоненты готовы», инструкции по активации
+`useReactUI = false`) вводил в заблуждение и удалён. Перед любым возобновлением:
 
-### Machine API
-Native хуки предоставляют машины состояний без React зависимостей:
-- `createIntroStoryMachine()` — intro story
-- `createSplashMachine()` — splash screen
-- `createTutorialMachine()` — tutorial progression
+1. Решить отдельно, нужна ли вообще ветка native (продуктовое решение, не рефакторинг).
+2. Починить кодировку файлов `src/components/nativeX/` (см. `docs/native.md`).
+3. Сверять с React-реализацией, а не с чужими «готовыми» чеклистами.
 
-## Миграция компонентов
+## См. также
 
-### Пошаговый процесс
-
-1. **Создать native аналог React компонента**
-   - Создать файл `src/components/nativeX/ComponentName.ts`
-   - Расширить `Component` базовый класс
-   - Реализовать `createRootElement()`, `render()`, `attachEventListeners()`
-
-2. **Экспортировать компонент**
-   - Добавить в `src/components/nativeX/index.ts`
-   - Добавить в `src/native/index.ts`
-
-3. **Создать миграционный слой**
-   - Использовать `createMigratedComponent()` из `src/migration.ts`
-   - Поддерживать оба варианта (React и Native)
-
-4. **Тестирование**
-   - Проверить функциональность
-   - Сравнить с React версией
-   - Обновить документацию
-
-5. **Активировать native версию**
-   - Изменить `AppConfig.useReactUI = false` в `src/config.ts`
-   - Или использовать `forceNative: true` в `nativeX.config.ts`
-
-## Конфигурация
-
-### Глобальная конфигурация
-```typescript
-import { AppConfig } from './config';
-
-AppConfig.useReactUI = false; // Использовать native JS
-```
-
-### Конфигурация NativeX
-```typescript
-import { setNativeXConfig } from './components/nativeX';
-
-setNativeXConfig({
-  enableMigration: true,
-  forceNative: false,
-});
-```
-
-## Глоссарий
-
-- **React** — UI библиотека от Facebook
-- **Native JS** — нативный JavaScript без библиотек
-- **Store** — управление состоянием
-- **Machine** — машина состояний (state machine)
-- **Component** — UI компонент
-
-## Чеклист миграции
-
-- [x] AuthScreen (Login/Register)
-- [x] PlayerPanel (Player stats, skills)
-- [x] QuestPanel (Quest tracking)
-- [x] ChatPanel (In-game chat)
-- [x] NicknameScreen (Nickname selection)
-- [x] ShipSelectScreen (Ship/keeper selection)
-- [x] DeathOverlay (Death screen)
-- [x] LevelUpOverlay (Level-up screen)
-- [x] ExitOverlay (Exit countdown)
-- [x] QuestCompleteOverlay (Quest completion)
-- [x] SettingsMenu (Game settings)
-- [x] TutorialOverlay (Tutorial hints)
-- [x] QuestButton (Quest button)
-- [x] TournamentButton (Tournament button)
-- [x] MutationButton (Mutation button)
-- [x] ShipChoiceCard (Ship choice card)
-
-## Часто задаваемые вопросы
-
-### Почему постепенная миграция?
-- Минимизация рисков
-- Возможность отката
-- Тестирование по частям
-- Совместимость с существующим кодом
-
-### Можно ли использовать оба варианта?
-Да! Миграция позволяет использовать React и Native компоненты параллельно.
-
-### Как выбрать режим?
-- `useReactUI = true` — React (по умолчанию)
-- `useReactUI = false` — Native JS
-
-## Поддержка
-
-Для вопросов по миграции обратитесь к документации:
-- `docs/architecture.md` — архитектура
-- `docs/frontend.md` — frontend документация
-- `docs/native.md` — native UI документация
+- `docs/frontend.md` — живой frontend (React + Phaser)
+- `docs/native.md` — описание замороженного nativeX-черновика
+- `docs/NATIVEX_QUARANTINE.md` — подробный отчет о кворантине nativeX

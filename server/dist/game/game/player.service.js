@@ -12,14 +12,9 @@ class PlayerService {
         if (!entry)
             return;
         const db = dbOverride ?? this.db;
+        const sectorId = entry.sectorId && /^L[1-5]-0[1-5]$/.test(entry.sectorId) ? entry.sectorId : null;
         try {
-            await db.Player.update({
-                posX: entry.x,
-                posY: entry.y,
-                rotation: entry.rotation,
-                sectorId: entry.sectorId ?? null,
-                lastPositionAt: new Date(),
-            }, { where: { userId: entry.userId } });
+            await db.pool.query(`UPDATE players SET "posX" = $1, "posY" = $2, rotation = $3, "sectorId" = $4, "lastPositionAt" = $5, "updatedAt" = $5 WHERE "userId" = $6`, [entry.x, entry.y, entry.rotation, sectorId, new Date(), entry.userId]);
         }
         catch (err) {
             console.error("Failed to persist player position:", err);
@@ -41,7 +36,7 @@ class PlayerService {
             return null;
         const db = dbOverride ?? this.db;
         const monsterKey = (0, utils_1.normalizeMonsterChoice)(shipChoice);
-        const player = await db.Player.findOne({ where: { userId } });
+        const player = await db.getPlayerByUserId(userId);
         if (!player)
             return null;
         const progress = player.monsterProgress || {};
@@ -93,7 +88,7 @@ class PlayerService {
                 scrap: energyCap,
                 tokens: Number(nextResources.tokens ?? 0) || 0,
             };
-            await db.Player.update({
+            await db.updatePlayer(userId, {
                 level,
                 exp,
                 expToNext,
@@ -101,17 +96,17 @@ class PlayerService {
                 damage: stats.damage,
                 monsterProgress: nextProgress,
                 resources: nextResources,
-            }, { where: { userId } });
+            });
         }
         else {
-            await db.Player.update({
+            await db.updatePlayer(userId, {
                 level,
                 exp,
                 expToNext,
                 maxHealth: stats.maxHealth,
                 damage: stats.damage,
                 monsterProgress: nextProgress,
-            }, { where: { userId } });
+            });
         }
         const out = {
             level,

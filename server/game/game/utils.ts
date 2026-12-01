@@ -6,9 +6,11 @@ import {
   ENEMY_HEALTH,
   BASE_ENEMY_DAMAGE,
   BASE_ENERGY_CAP,
+  ENERGY_CAP_PER_LEVEL,
   SECTOR_CONFIGS,
   SECTOR_NAMES,
 } from "../config/constants";
+import { BASE_KEEPER_ID, progressKeeperId } from "../shared/keeperBase";
 
 export const worldSeed = Date.now() % 100000;
 const mulberry32 = (seed: number) => {
@@ -50,15 +52,20 @@ export function playerStatsForLevel(
   };
 }
 
+/** Phase 2: progression always under the base keeper; shipChoice is cosmetic only. */
 export const normalizeMonsterChoice = (choice: string | null | undefined) =>
-  choice === "keeper20" ? "keeper20" : "keeper19";
+  progressKeeperId(choice);
 
 export function getMonsterProgressEntry(
   progress: Record<string, unknown> | null | undefined,
   key: string
 ): { level?: number; exp?: number; expToNext?: number; health?: number; maxHealth?: number; damage?: number } | null {
   if (!progress || typeof progress !== "object") return null;
-  const entry = progress[key];
+  let entry = progress[key];
+  // Legacy: if base blob missing but keeper20 exists, read it once
+  if ((!entry || typeof entry !== "object") && key === BASE_KEEPER_ID && progress.keeper20) {
+    entry = progress.keeper20;
+  }
   if (!entry || typeof entry !== "object") return null;
   return entry as { level?: number; exp?: number; expToNext?: number; health?: number; maxHealth?: number; damage?: number };
 }
@@ -69,7 +76,7 @@ export const enemyStatsForLevel = (level: number) => ({
 });
 
 export const energyCapForLevel = (level: number) =>
-  BASE_ENERGY_CAP + Math.floor(Math.max(0, level - 1) / 3);
+  BASE_ENERGY_CAP + Math.floor(Math.max(0, level - 1) / ENERGY_CAP_PER_LEVEL);
 
 export const tokensForMobLevel = (level: number) => {
   const L = Math.max(1, Number(level) || 1);

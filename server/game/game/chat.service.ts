@@ -76,7 +76,7 @@ export class ChatService {
   }
 
   async persistChatMessage(
-    message: ChatMessage & { id: string },
+    message: Readonly<ChatMessage & { id: string }>,
     scope: string,
     sectorId: string,
     db?: DbService,

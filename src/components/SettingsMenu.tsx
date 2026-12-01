@@ -1,9 +1,6 @@
 import { useState } from "react";
 import { GAME_TITLE } from "../constants";
-import { ShipChoiceCard } from "./ShipChoiceCard";
-import type { KeeperFormDisplay } from "../types";
-import type { KeeperKey } from "../types";
-import styles from "../page.module.css";
+import styles from "@/page.module.css";
 
 type SettingsMenuProps = {
   userEmail: string;
@@ -11,20 +8,10 @@ type SettingsMenuProps = {
   sfxVolume: number;
   onMusicVolumeChange: (v: number) => void;
   onSfxVolumeChange: (v: number) => void;
-  formA: KeeperFormDisplay;
-  formB: KeeperFormDisplay;
-  maxHp: number;
-  maxDmg: number;
-  maxSpd: number;
-  pct: (value: number, max: number) => number;
-  currentShip: string | null;
-  onShipChange: (key: KeeperKey) => void;
   onClose: () => void;
   onContinue: () => void;
   onExitGame: () => void;
   onExitAndLogout: () => void;
-  shipChangeLoading: boolean;
-  authLoading: boolean;
   exitCountdown: number | null;
 };
 
@@ -34,20 +21,10 @@ export function SettingsMenu({
   sfxVolume,
   onMusicVolumeChange,
   onSfxVolumeChange,
-  formA,
-  formB,
-  maxHp,
-  maxDmg,
-  maxSpd,
-  pct,
-  currentShip,
-  onShipChange,
   onClose,
   onContinue,
   onExitGame,
   onExitAndLogout,
-  shipChangeLoading,
-  authLoading,
   exitCountdown,
 }: SettingsMenuProps) {
   const [showPasswordForm, setShowPasswordForm] = useState(false);
@@ -164,42 +141,6 @@ export function SettingsMenu({
               max={100}
               value={Math.round(sfxVolume * 100)}
               onChange={(e) => onSfxVolumeChange(Number(e.target.value) / 100)}
-            />
-          </div>
-        </div>
-
-        <div className={styles.menuSection}>
-          <div className={styles.menuLabel}>Форма</div>
-          <div className={styles.shipGrid}>
-            <ShipChoiceCard
-              keeperKey="keeper19"
-              display={formA}
-              maxHp={maxHp}
-              maxDmg={maxDmg}
-              maxSpd={maxSpd}
-              pct={pct}
-              onSelect={() => onShipChange("keeper19")}
-              disabled={
-                shipChangeLoading ||
-                authLoading ||
-                currentShip === "keeper19"
-              }
-              selected={currentShip === "keeper19"}
-            />
-            <ShipChoiceCard
-              keeperKey="keeper20"
-              display={formB}
-              maxHp={maxHp}
-              maxDmg={maxDmg}
-              maxSpd={maxSpd}
-              pct={pct}
-              onSelect={() => onShipChange("keeper20")}
-              disabled={
-                shipChangeLoading ||
-                authLoading ||
-                currentShip === "keeper20"
-              }
-              selected={currentShip === "keeper20"}
             />
           </div>
         </div>

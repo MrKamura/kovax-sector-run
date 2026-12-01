@@ -1,6 +1,9 @@
 import ReconnectingWebSocket from "reconnecting-websocket";
 import type { WorldState } from "./types";
 
+import type { KeeperAppearance } from "../../../server/game/shared/keeperAppearance";
+import { destroyKeeperAura } from "./keeperAppearanceVisuals";
+
 export type PresenceEntry = {
   userId: number;
   nickname: string | null;
@@ -18,6 +21,7 @@ export type PresenceEntry = {
   huntedExpiresAt?: number;
   isHunted?: boolean;
   hasPvpQuest?: boolean;
+  appearance?: KeeperAppearance | null;
 };
 
 /** Context required to handle presence updates (other players list). */
@@ -26,6 +30,7 @@ export interface PresencePayloadContext {
   setServerTimeOffset(offset: number): void;
   linear(a: number, b: number, t: number): number;
   getSelfId(): number | undefined;
+  onSelfAppearance?(appearance: KeeperAppearance): void;
   otherPlayers: Map<
     number,
     {
@@ -86,11 +91,13 @@ export function handlePresencePayload(
   const seen = new Set<number>();
   for (const entry of players) {
     if (selfId != null && entry.userId === selfId) {
+      if (entry.appearance) context.onSelfAppearance?.(entry.appearance);
       continue;
     }
     if (entry.isDead) {
       const remote = context.otherPlayers.get(entry.userId);
       if (remote) {
+        destroyKeeperAura(remote.sprite);
         remote.sprite.destroy();
         remote.nameText.destroy();
         remote.healthBar.destroy();
@@ -105,6 +112,7 @@ export function handlePresencePayload(
   }
   for (const [userId, remote] of context.otherPlayers.entries()) {
     if (!seen.has(userId)) {
+      destroyKeeperAura(remote.sprite);
       remote.sprite.destroy();
       remote.nameText.destroy();
       remote.healthBar.destroy();

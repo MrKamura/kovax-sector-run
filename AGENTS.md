@@ -9,11 +9,15 @@ Before exploring code, open **`docs/`**. Do not walk the whole repo if these fil
 | [docs/frontend.md](docs/frontend.md) | UI, Zustand, Phaser |
 | [docs/database.md](docs/database.md) | Sequelize, migrations |
 | [docs/conventions.md](docs/conventions.md) | Before commits / risky changes |
+| [docs/keeper-evolution.md](docs/keeper-evolution.md) | Keeper visual evolution roadmap + appearance contract |
 
 ## Hard project rules
 
 - **Yarn**, not npm.
+- **Canonical UI is React** (`index.html` → `src/main.tsx` → `src/App.tsx`). NativeX / `src/native/` is a **frozen experimental draft** (quarantined stubs) — do not port UI to native. See [docs/MIGRATION.md](docs/MIGRATION.md).
+- NativeX migration is **frozen and not in progress**. The nativeX code is a parallel draft, not live UI.
 - Game, `/ws`, REST and the UI live in **one process** (`server/bootstrap.ts`). Do not run the UI separately from the game server.
+- Local `yarn dev` auto-starts AI bots after listen (`AUTO_BOTS=0` to disable). See `docs/server.md`.
 - New level-1 players → sector **`L1-01`** (white).
 - Migrations are idempotent; the runner does **not** track applied history.
 - Do not commit secrets (`.env.local`).
@@ -30,5 +34,5 @@ Before exploring code, open **`docs/`**. Do not walk the whole repo if these fil
 | UI state | `src/store/gameStore.ts` |
 | REST API | `server/rest/` (served by the game process) |
 | Screen orchestration | `src/App.tsx` |
-| **Native UI** | **`src/components/nativeX/`** (new!) |
-| **Native Core** | **`src/native/`** (new!) |
+| Native UI (**frozen draft**) | `src/components/nativeX/` — not live, do not extend |
+| Native core (**frozen draft**) | `src/native/` — not live, do not extend |

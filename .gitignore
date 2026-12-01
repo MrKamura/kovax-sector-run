@@ -41,3 +41,21 @@ debug.log
 **/debug.log
 *.bak
 деплой.txt
+
+# migration and fix noise
+MIGRATION_*.md
+COMPLETE_FIXES_SUMMARY.md
+DB_COLUMN_FIXES.md
+FIXES_SUMMARY.md
+MIGRATION_FINAL.md
+MIGRATION_FIXES.md
+MIGRATION_STATUS.md
+VALIDATION.md
+
+# server logs
+server.log
+*.log
+
+# deploy noise
+deploy.txt
+nul

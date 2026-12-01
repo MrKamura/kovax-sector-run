@@ -7,6 +7,7 @@ import {
   getSkillLevelCost,
   type MutationState,
 } from "../../game/shared/mutation";
+import { refreshPresenceAppearance } from "../../game/game/appearance.util";
 import { readJsonBody, sendJson } from "../http";
 
 type Handler = (
@@ -99,6 +100,7 @@ export const handleMutation: Handler = async (req, res, ctx, auth) => {
       upgradeInProgress: mutations.upgradeInProgress,
     });
     await player.save();
+    void refreshPresenceAppearance(ctx, user.id);
     sendJson(res, 200, {
       mutations: getMutationState(player),
       tokens,
@@ -146,6 +148,7 @@ export const handleMutation: Handler = async (req, res, ctx, auth) => {
       upgradeInProgress: null,
     });
     await player.save();
+    void refreshPresenceAppearance(ctx, user.id);
     sendJson(res, 200, {
       mutations: getMutationState(player),
       tokens,

@@ -165,7 +165,8 @@ exports.ENEMY_TYPE_LEVEL = {
     enemy_alt_green: 7,
     enemy_alt_black: 8,
 };
+/** Phase 2: shells are cosmetic — combat mods are identical (1.0). */
 exports.PLAYER_MONSTER_MODS = {
-    keeper19: { maxHealth: 0.85, damage: 0.85 },
-    keeper20: { maxHealth: 1.2, damage: 1.2 },
+    keeper19: { maxHealth: 1, damage: 1 },
+    keeper20: { maxHealth: 1, damage: 1 },
 };

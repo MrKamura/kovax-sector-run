@@ -56,6 +56,11 @@ import {
 } from "./PhaserArena/remotePlayers";
 import { parseSocketMessage } from "./PhaserArena/socketSchemas";
 import { getContinuousBeamParams, getAccelerationParams, getFuryParams, getGravityPitParams } from "../../server/game/shared/mutation";
+import { computeKeeperAppearance } from "../../server/game/shared/keeperAppearance";
+import {
+  applyKeeperAppearanceToSprite,
+  syncAuraPosition,
+} from "./PhaserArena/keeperAppearanceVisuals";
 
 const createSpaceArenaScene = (
   Phaser: PhaserModule,
@@ -835,25 +840,32 @@ const createSpaceArenaScene = (
       if (this.player.texture.key !== texture) {
         this.player.setTexture(texture);
       }
-      const level = gameStore.getState().player?.level ?? 1;
-      const levelScale = getLevelScale(level);
-      this.player.setScale(getShipScale(choice) * levelScale);
-      this.appliedLevelScale = levelScale;
+      const store = gameStore.getState();
+      const level = store.player?.level ?? 1;
+      const skillLevels = store.player?.mutations?.skillLevels ?? {};
+      const appearance =
+        store.keeperAppearance ?? computeKeeperAppearance(level, skillLevels);
+      applyKeeperAppearanceToSprite(this, this.player, choice, appearance);
+      this.appliedLevelScale = appearance.scale;
       this.playerSpeedMultiplier =
         getShipSpeedMultiplier(choice) * getLevelSpeedMultiplier(level);
       this.player.setMaxVelocity(MOVE_SPEED * this.playerSpeedMultiplier);
       this.player.play(getShipIdleAnim(choice), true);
       this.player.setRotation(this.aimRotation + getSkinRotationOffset(choice));
-      const radius =
-        Math.max(this.player.displayWidth, this.player.displayHeight) * 0.35;
-      const body = this.player.body as Phaser.Physics.Arcade.Body | null;
-      if (body) {
-        body.setCircle(radius);
-        body.setOffset(
-          this.player.displayWidth / 2 - radius,
-          this.player.displayHeight / 2 - radius
-        );
-      }
+    }
+
+    private applyLocalKeeperAppearance(): void {
+      if (!this.player) return;
+      const store = gameStore.getState();
+      const choice = store.user?.shipChoice;
+      const level = store.player?.level ?? 1;
+      const skillLevels = store.player?.mutations?.skillLevels ?? {};
+      const appearance =
+        store.keeperAppearance ?? computeKeeperAppearance(level, skillLevels);
+      gameStore.getState().setKeeperAppearance(appearance);
+      applyKeeperAppearanceToSprite(this, this.player, choice, appearance);
+      syncAuraPosition(this.player);
+      this.appliedLevelScale = appearance.scale;
     }
 
     private connectSocket() {
@@ -1156,23 +1168,15 @@ const createSpaceArenaScene = (
             }
           }
 
-          // Определяем доступность квеста
+          // available = можно взять новый квест (не путать с «есть активный»)
           let questAvailableValue: boolean;
           if (msg.error) {
-            // Показываем сообщение об ошибке (например, квест уже выполнен)
             console.warn("[Socket] Quest error:", msg.error);
-            // Квест недоступен (уже выполнен)
             questAvailableValue = false;
           } else if (msg.available !== undefined) {
-            // Используем явное значение доступности от сервера
             questAvailableValue = msg.available;
-          } else if (quest) {
-            // Если есть активный квест, он доступен
-            questAvailableValue = true;
           } else {
-            // Если квеста нет и нет явного указания, предполагаем что доступен
-            // (можно создать новый квест)
-            questAvailableValue = true;
+            questAvailableValue = false;
           }
 
           // Если есть информация о секторе, используем её available значение
@@ -1362,6 +1366,12 @@ const createSpaceArenaScene = (
     private getSelfId(): number | undefined {
       return gameStore.getState().user?.id;
     }
+    private onSelfAppearance(
+      appearance: import("../../../server/game/shared/keeperAppearance").KeeperAppearance
+    ): void {
+      gameStore.getState().setKeeperAppearance(appearance);
+      this.applyLocalKeeperAppearance();
+    }
     private linear(a: number, b: number, t: number): number {
       return Phaser.Math.Linear(a, b, t);
     }
@@ -1431,12 +1441,14 @@ const createSpaceArenaScene = (
       firingAt: number | null;
       huntedExpiresAt?: number;
       isHunted?: boolean;
+      appearance?: import("../../../server/game/shared/keeperAppearance").KeeperAppearance | null;
     }) {
       const ctx: UpsertRemotePlayerContext = {
         add: this.add,
         physics: this.physics,
         otherPlayersGroup: this.otherPlayersGroup,
         otherPlayers: this.otherPlayers,
+        scene: this,
         formatPilotName: (nickname, level) =>
           this.formatPilotName(nickname, level),
         updateRemoteHealthBar: (bar, sprite, health, maxHealth) =>
@@ -1846,6 +1858,7 @@ const createSpaceArenaScene = (
         });
         if (this.healthBar) {
           this.healthBar.setPosition(this.player.x, this.player.y - 60);
+          syncAuraPosition(this.player);
           this.healthBar.setDepth(this.player.depth + 3);
           this.updateHealthBar();
         }
@@ -2549,6 +2562,7 @@ const createSpaceArenaScene = (
         this.healthBar.setDepth(this.player.depth + 3);
         this.updateHealthBar();
       }
+      if (this.player) syncAuraPosition(this.player);
       if (this.playerNameText) {
         const nickname = gameStore.getState().user?.nickname ?? "";
         const level = gameStore.getState().player?.level ?? 1;

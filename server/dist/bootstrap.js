@@ -50,6 +50,7 @@ process.on("unhandledRejection", (reason, promise) => {
 const http_1 = __importDefault(require("http"));
 const fs_1 = require("fs");
 const path_1 = __importDefault(require("path"));
+const child_process_1 = require("child_process");
 const game_gateway_1 = require("./game/game/game.gateway");
 const world_tick_service_1 = require("./game/game/world-tick.service");
 const container_1 = require("./container");
@@ -58,10 +59,47 @@ const static_1 = require("./static");
 const constants_1 = require("./game/config/constants");
 const port = Number(process.env.PORT || 3000);
 const isProd = process.env.NODE_ENV === "production";
+const projectRoot = path_1.default.resolve(__dirname, "..");
+/** Local/dev only — never in production. Opt out: AUTO_BOTS=0 */
+function shouldAutoStartBots() {
+    if (isProd)
+        return false;
+    const flag = (process.env.AUTO_BOTS ?? "1").trim().toLowerCase();
+    return flag !== "0" && flag !== "false" && flag !== "off" && flag !== "no";
+}
+function startDevAiBots(listenPort) {
+    if (!shouldAutoStartBots()) {
+        console.log("Bootstrap: AI bots skipped (AUTO_BOTS off)");
+        return null;
+    }
+    const count = Math.max(1, Math.min(10, Number(process.env.BOTS_COUNT) || 3));
+    const base = (process.env.BOTS_BASE_URL || `http://localhost:${listenPort}`).replace(/\/$/, "");
+    const script = path_1.default.join(projectRoot, "scripts", "ai-bots.ts");
+    const tsxCli = path_1.default.join(projectRoot, "node_modules", "tsx", "dist", "cli.mjs");
+    if (!(0, fs_1.existsSync)(script) || !(0, fs_1.existsSync)(tsxCli)) {
+        console.warn("Bootstrap: AI bots script/tsx missing — skip auto-start");
+        return null;
+    }
+    console.log(`Bootstrap: starting ${count} AI bots → ${base}`);
+    const child = (0, child_process_1.spawn)(process.execPath, [tsxCli, script, "--base", base, "--count", String(count)], {
+        cwd: projectRoot,
+        stdio: "inherit",
+        env: { ...process.env },
+        windowsHide: true,
+    });
+    child.on("exit", (code, signal) => {
+        if (signal) {
+            console.log(`Bootstrap: AI bots exited (${signal})`);
+        }
+        else if (code && code !== 0) {
+            console.warn(`Bootstrap: AI bots exited with code ${code}`);
+        }
+    });
+    return child;
+}
 function isDbConnectionError(error) {
     const err = error;
-    return (err?.name === "SequelizeConnectionRefusedError" ||
-        err?.code === "ECONNREFUSED" ||
+    return (err?.code === "ECONNREFUSED" ||
         err?.parent?.code === "ECONNREFUSED" ||
         (err?.message ?? "").includes("ECONNREFUSED"));
 }
@@ -91,8 +129,29 @@ async function bootstrap() {
         }
         throw error;
     }
-    if (!services.db.DailyQuest) {
-        throw new Error("DbService not properly initialized (DailyQuest model missing)");
+    // Check if DB connection is working
+    try {
+        // Test the connection by querying a simple table
+        await services.db.pool.query("SELECT 1");
+    }
+    catch (error) {
+        if (isDbConnectionError(error)) {
+            const dbUrl = (process.env.DATABASE_URL ?? "").replace(/:([^:@/]+)@/, ":***@");
+            console.error([
+                "",
+                "Could not connect to PostgreSQL (ECONNREFUSED) — the database server is not running.",
+                `Database connection: ${dbUrl || "(DATABASE_URL is not set in .env.local)"}`,
+                "",
+                "Fix it (pick one), then re-run 'yarn dev':",
+                "  1. Start the Windows service — PowerShell as Administrator:",
+                "       Start-Service postgresql-x64-14",
+                "  2. Or start the server manually:",
+                "       & 'C:\\Program Files\\PostgreSQL\\14\\bin\\pg_ctl.exe' start -D 'C:\\Program Files\\PostgreSQL\\14\\data'",
+                "",
+            ].join("\n"));
+            process.exit(1);
+        }
+        throw error;
     }
     console.log("Bootstrap: game services ready");
     const restHandler = (0, router_1.createRestRouter)(services);
@@ -185,9 +244,19 @@ async function bootstrap() {
             }
         }
     }, 60 * 60 * 1000);
+    let botsChild = null;
     const shutdown = (signal) => {
         console.log(`Bootstrap: ${signal} received, shutting down...`);
         void (async () => {
+            if (botsChild && !botsChild.killed) {
+                try {
+                    botsChild.kill("SIGTERM");
+                }
+                catch {
+                    /* ignore */
+                }
+                botsChild = null;
+            }
             if (viteDev)
                 await viteDev.close().catch(() => { });
             await services.db.close().catch(() => { });
@@ -198,6 +267,7 @@ async function bootstrap() {
     process.on("SIGTERM", () => shutdown("SIGTERM"));
     server.listen(port, () => {
         console.log(`Server ready on http://localhost:${port}`);
+        botsChild = startDevAiBots(port);
     });
 }
 bootstrap().catch((err) => {

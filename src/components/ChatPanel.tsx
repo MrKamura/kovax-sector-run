@@ -1,6 +1,6 @@
 import { useRef, useEffect, useState, startTransition } from "react";
 import type { ChatMessageItem } from "../types";
-import styles from "../page.module.css";
+import styles from "@/page.module.css";
 
 const SYSTEM_NICKNAME = "Система";
 

@@ -9,15 +9,21 @@ class SectorService {
         this.db = db;
         this.sectors = new Map();
     }
+    /** Canonical sector id: L{1-5}-0{1-5} (e.g. L1-01). Rejects legacy L1..L5. */
+    static isCanonicalSectorId(id) {
+        return /^L[1-5]-0[1-5]$/.test(id);
+    }
     /** Загружает все секторы из БД. Никакой генерации — только чтение. Список 25 секторов задаётся миграцией. */
     async loadSectorsFromDb(db) {
         const dbService = db ?? this.db;
-        if (!dbService?.Sector) {
-            throw new Error("DbService (with Sector model) is required for loadSectorsFromDb.");
-        }
-        const rows = await dbService.Sector.findAll({ order: [["id", "ASC"]] });
+        const rows = await dbService.getSectors();
         for (const row of rows) {
-            this.instantiateSector(row.id, row.name, row.level);
+            const id = String(row.id ?? "");
+            if (!SectorService.isCanonicalSectorId(id)) {
+                console.warn(`[SectorService] Skipping non-canonical sector id "${id}"`);
+                continue;
+            }
+            this.instantiateSector(id, row.name, row.level);
         }
     }
     /** Название титула (грейда) для описания. */
@@ -226,8 +232,14 @@ class SectorService {
     getSectorByLevelAndGrade(level, grade) {
         const safeLevel = SectorService.normalizeSectorLevel(level);
         const safeGrade = Math.max(1, Math.min(5, grade));
+        const preferredId = `L${safeLevel}-0${safeGrade}`;
+        const preferred = this.sectors.get(preferredId);
+        if (preferred)
+            return preferred;
         for (const s of this.sectors.values()) {
-            if (s.level === safeLevel && (s.grade ?? SectorService.gradeFromId(s.id)) === safeGrade) {
+            if (SectorService.isCanonicalSectorId(s.id) &&
+                s.level === safeLevel &&
+                (s.grade ?? SectorService.gradeFromId(s.id)) === safeGrade) {
                 return s;
             }
         }

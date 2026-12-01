@@ -188,7 +188,8 @@ export const ENEMY_TYPE_LEVEL: Record<string, number> = {
   enemy_alt_black: 8,
 };
 
+/** Phase 2: shells are cosmetic — combat mods are identical (1.0). */
 export const PLAYER_MONSTER_MODS: Record<string, { maxHealth: number; damage: number }> = {
-  keeper19: { maxHealth: 0.85, damage: 0.85 },
-  keeper20: { maxHealth: 1.2, damage: 1.2 },
+  keeper19: { maxHealth: 1, damage: 1 },
+  keeper20: { maxHealth: 1, damage: 1 },
 };

@@ -11,6 +11,8 @@ import {
   getMonsterProgressEntry,
   normalizeMonsterChoice,
 } from "./utils";
+import { computeAppearanceForUser } from "./appearance.util";
+import { BASE_KEEPER_ID } from "../shared/keeperBase";
 
 function broadcastPresenceToSector(presence: PresenceService, sectorId: string): void {
   const now = Date.now();
@@ -203,10 +205,21 @@ export class GameGateway {
       // ignore
     }
 
+    if (user.shipChoice !== BASE_KEEPER_ID) {
+      user.shipChoice = BASE_KEEPER_ID;
+      try {
+        await db.updateUser(user.id, { shipChoice: BASE_KEEPER_ID });
+      } catch {
+        /* non-fatal */
+      }
+    }
+
+    const appearance = await computeAppearanceForUser({ db }, user.id, level);
+
     const entry: PresenceEntry = {
       userId: user.id,
       nickname: user.nickname,
-      shipChoice: user.shipChoice,
+      shipChoice: BASE_KEEPER_ID,
       x: boundedX,
       y: boundedY,
       rotation,
@@ -225,6 +238,7 @@ export class GameGateway {
       vengeanceExpiresAt: existingPresence?.vengeanceExpiresAt,
       huntedByUserId: existingPresence?.huntedByUserId,
       huntedExpiresAt: existingPresence?.huntedExpiresAt,
+      appearance,
     };
     presence.setEntry(user.id, entry);
     broadcastPresenceToSector(presence, assignedSector.id);

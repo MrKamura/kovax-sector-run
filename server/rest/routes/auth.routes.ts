@@ -15,6 +15,7 @@ import {
   sessionClearCookieHeader,
   sessionCookieHeader,
 } from "../http";
+import { BASE_KEEPER_ID } from "../../game/shared/keeperBase";
 
 type Handler = (
   req: IncomingMessage,
@@ -74,7 +75,7 @@ export const handleRegister: Handler = async (req, res, ctx) => {
     email,
     passwordHash: hashPassword(password),
     nickname: null,
-    shipChoice: null,
+    shipChoice: BASE_KEEPER_ID,
     musicVolume: 0.45,
     sfxVolume: 0.55,
     chatPositionX: null,
@@ -111,6 +112,10 @@ export const handleMe: Handler = async (req, res, ctx) => {
     sendJson(res, 500, { error: "User ID not found." });
     return;
   }
+  if (user.shipChoice !== BASE_KEEPER_ID) {
+    await ctx.db.updateUser(user.id, { shipChoice: BASE_KEEPER_ID });
+    user.shipChoice = BASE_KEEPER_ID;
+  }
   const nextExpiry = await refreshSession(ctx.db, token);
   sendJson(
     res,
@@ -120,7 +125,7 @@ export const handleMe: Handler = async (req, res, ctx) => {
         id: user.id,
         email: user.email,
         nickname: user.nickname,
-        shipChoice: user.shipChoice,
+        shipChoice: user.shipChoice ?? BASE_KEEPER_ID,
         musicVolume: Number(user.musicVolume ?? 0.45),
         sfxVolume: Number(user.sfxVolume ?? 0.55),
         chatPositionX: user.chatPositionX ?? null,

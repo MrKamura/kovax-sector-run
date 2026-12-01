@@ -1,3 +1,14 @@
+/**
+ * ⚠️ QUARANTINE: This file is BROKEN and NOT PART OF LIVE GAME UI
+ * 
+ * This component was intended to be a Player HUD panel, but it currently
+ * implements AuthScreen functionality (login/register).
+ * 
+ * DO NOT USE in production. See docs/MIGRATION.md for the correct React-based UI.
+ * 
+ * Status: ❌ BROKEN - duplicate of AuthScreen.ts
+ */
+
 import { Component } from './Component';
 import { Button } from './Button';
 import { Input } from './Input';

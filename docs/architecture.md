@@ -42,6 +42,7 @@ One Node process: HTTP (REST + client UI) + upgrade `/ws` → game WebSocket.
 7. `GameGateway.attachToServer` — `/ws` to game, else Vite HMR upgrade
 8. World tick every `TICK_INTERVAL_MS` (100 ms); SIGINT/SIGTERM → Vite close + `DbService.close()`
 9. Listen `PORT` (local often 3000; Docker 4000)
+10. **Local/dev only:** spawn AI bots (`scripts/ai-bots.ts`) after listen — default on; disable with `AUTO_BOTS=0` (count via `BOTS_COUNT`, default 3). Never in `NODE_ENV=production`.
 
 ## Boot (prod Docker)
 
@@ -55,7 +56,7 @@ One Node process: HTTP (REST + client UI) + upgrade `/ws` → game WebSocket.
 1. Register/login → PBKDF2 (`server/rest/auth.ts`) → `sessions` table → httpOnly cookie **`session`**
 2. Client: `loadSession()` → `/api/auth/me`; cache `localStorage` key `kovax_user_cache`
 3. WS: cookie on upgrade → `DbService.resolveUser`
-4. Gate: nickname → ship → in-game
+4. Gate: nickname → in-game (ship locked to base keeper `keeper19`)
 
 The REST API (`/api/*`) is served by the game process itself (`server/rest/`) — the same `DbService` (pg Pool) as the game, intercepted before the UI handler in `bootstrap.ts`.
 

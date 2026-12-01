@@ -2,9 +2,11 @@
  * AI player bots — connect as real accounts via REST + /ws.
  * Farm, quests (mob/PvP), skills, asteroids, scrap, chat, black-hole sector travel.
  *
- * Usage (server must already be running):
+ * Local `yarn dev` auto-spawns this script after listen (see server/bootstrap.ts).
+ * Manual:
  *   yarn bots
  *   yarn bots --base http://localhost:3000 --count 3
+ * Opt out of auto-start: AUTO_BOTS=0
  */
 import WebSocket from "ws";
 import { MUTATION_SKILL_IDS, getSkillLevelCost } from "../server/game/shared/mutation";

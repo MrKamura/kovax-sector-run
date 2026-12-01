@@ -1,5 +1,5 @@
 import { INTRO_STORY_TEXT } from "../constants";
-import styles from "../page.module.css";
+import styles from "@/page.module.css";
 
 type IntroStoryOverlayProps = {
   charsShown: number;

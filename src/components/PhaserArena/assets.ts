@@ -134,4 +134,12 @@ export const ASSETS: AssetDef[] = [
     key: "black_hole_3",
     url: "/assets/kenney/space-shooter/PNG/Effects/star3.png",
   },
+  // Keeper evolution Phase 4 add-ons (ADD-blend overlays)
+  { type: "image", key: "addon_shield_ring", url: "/assets/keepers/addons/addon_shield_ring.jpg" },
+  { type: "image", key: "addon_rage_spikes", url: "/assets/keepers/addons/addon_rage_spikes.jpg" },
+  { type: "image", key: "addon_warp_haze", url: "/assets/keepers/addons/addon_warp_haze.jpg" },
+  { type: "image", key: "addon_heal_aura", url: "/assets/keepers/addons/addon_heal_aura.jpg" },
+  { type: "image", key: "addon_beam_fins", url: "/assets/keepers/addons/addon_beam_fins.jpg" },
+  { type: "image", key: "addon_gravity_rings", url: "/assets/keepers/addons/addon_gravity_rings.jpg" },
+  { type: "image", key: "addon_haste_trails", url: "/assets/keepers/addons/addon_haste_trails.jpg" },
 ];

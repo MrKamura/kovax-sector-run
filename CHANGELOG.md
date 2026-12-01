@@ -15,8 +15,25 @@ When shipping a release: bump `package.json` `version`, add a section here, upda
 
 ## [Unreleased]
 
+### Removed
+
+- Keeper shell swap: Settings / ShipSelect no longer offer keeper19/keeper20; shipChoice locked to keeper19 (auth/WS migrate legacy choices; /api/user/ship returns 403)
+- NativeX migration infrastructure: `src/main-native.ts`, `src/config.ts`, `src/migration.ts` removed; nativeX code is frozen draft, not part of live UI
+- Ship/keeper select UI components: removed `src/components/ShipSelectScreen.tsx` and `src/components/ShipChoiceCard.tsx`; base `keeper19` only (live UI has not shown this screen since keeper20 removal)
+
+### Changed
+
+- Quest/Mutation HUD alerts: quest `!` only if a quest can be started; mutation `!` when buy/upgrade is affordable + highlight those skills in panel; server `available` means can-start (not "has active")
+- Clarified documentation: `docs/MIGRATION.md`, `docs/frontend.md`, `AGENTS.md` now explicitly state that canonical UI is React and nativeX is a frozen experimental draft
+- **Stats formulas unified**: `server/rest/playerRepo.ts` now imports from `server/game/shared/utils` (previously duplicated in REST and game core); verified identical results for levels 1–100
+- **Unified global WebSocket**: created `src/lib/globalSocket.ts` as single source for WebSocket access; `QuestButton.tsx` now imports from this module instead of duplicating the logic
+- **Combat handler extracted**: `server/game/handlers/combat.handler.ts` now contains `handleEnemyHit` and `handlePlayerHit` methods; `MessageHandlerService` delegates combat messages to this handler (no behavior change)
+- **NativeX quarantine**: updated documentation to mark `src/components/nativeX/` as frozen draft with quarantine status; explicitly identified `PlayerPanel.ts` as broken (duplicate of AuthScreen) and warned against using nativeX components in production
+
 ### Fixed
 
+- Restored working monolithic `gameStore` (bad slice split used wrong `/api/mutation`/`/api/skills` paths and dropped level-up celebration); `useGameStore` now re-renders on selector Object.is only
+- Restored PhaserArena `handleSocketMessage` (stub `socketDispatch` had dropped world/presence/quests); outbound Zod adds `respawn_vengeance` / `chat_message` / `tutorial_complete` / tournament request; quest cancel via `getCurrentSocket`
 - Auth/session raw SQL: quote camelCase columns (`"userId"`, `"expiresAt"`, …), set `createdAt`/`updatedAt` on insert; refresh/change-password/user settings no longer call Sequelize `.save()`
 - Finished Sequelize → `pg` migration: `playerRepo` / `PlayerService` / gateway / world-tick / `QuestService` / `TournamentService` use raw SQL; REST player/skill routes keep mutate-then-`save()` via `DbService.savePlayer`
 - Chat persist: `chat_messages.created_at` is BIGINT (unix ms), not timestamp — stop passing `Date`
@@ -26,38 +43,13 @@ When shipping a release: bump `package.json` `version`, add a section here, upda
 
 ### Added
 
+- Local/dev: AI bots auto-start with yarn dev (spawn from bootstrap after listen; AUTO_BOTS=0 to disable, BOTS_COUNT to set count)
+- Keeper evolution Phase 1–4: appearance from level + mutations + playstyle; locked base keeper; accent add-on sprites (shield/spikes/warp/heal/beam/gravity/haste) — see `docs/keeper-evolution.md`
 - HUD **Сектора** (`SectorButton`): open from top-right; travel to same-level lower-grade sectors without a black hole (`travel_lower_grade` WS, 5 s cooldown; server ack `travel_lower_grade_result`)
 - AI player bots (`yarn bots` / `scripts/ai-bots.ts`): farm, mob/PvP quests, all combat skills, asteroids/scrap, chat, vengeance, shelter upgrade, black-hole sector travel; PvE damage via `/api/damage-player`
-- **Full migration infrastructure**: migration system with React/Native coexistence
-- `src/main-native.ts` - native JS entry point for full migration
-- `src/config.ts` - configuration for React vs Native mode selection
-- `src/migration.ts` - migration factory and tracker for gradual migration
-- `docs/MIGRATION.md` - comprehensive migration guide
-- Fixed `PlayerPanel` component (recreated with UTF-8 encoding)
-- Enhanced nativeX components: `QuestPanel`, `ChatPanel`, `NicknameScreen`, `ShipSelectScreen`, `AuthScreen`
-- Native store API: `createNativeStore`, `subscribeToStore`, `getStoreState`, `setStoreState`, `useStoreSelector`
-- Native hooks API: `createIntroStoryMachine`, `createSplashMachine`, `createTutorialMachine`
-- Enhanced `nativeX.config.ts` with migration controls (`enableMigration`, `forceNative`)
-- `isMigrationEnabled()` and `isForceNative()` helper functions
-- Updated nativeX exports in `index.ts` for easy imports
-- **SettingsMenu migration**: Complete native JS implementation of SettingsMenu component with:
-  - Music/SFX volume controls
-  - Keeper form selection display
-  - Password change functionality (password form toggle)
-  - Exit game and logout buttons
-  - Event system integration via `EventEmitter`
-  - Full TypeScript type definitions
-- **ShipChoiceCard migration**: Native JS implementation for ship/keeper selection cards
-- **TutorialOverlay migration**: Control hints and panel hints in native JS
-- **QuestButton migration**: Quest button component in native JS
-- **TournamentButton migration**: Tournament button component in native JS
-- **MutationButton migration**: Mutation button component in native JS
-- Updated `frontend.md` and `native.md` documentation with complete component list
-- Updated `NATIVE_MIGRATION.md` to reflect completed Phase 3 components
 
 ### Changed
 
-- **Postponed React migration**: Components can be gradually migrated alongside React
 - NativeX components now support `EventEmitter` for inter-component communication
 - **Database migration fixes**: Resolved "Cannot use a pool after calling end" errors
   - Fixed premature database pool closure in bootstrap
@@ -77,20 +69,15 @@ When shipping a release: bump `package.json` `version`, add a section here, upda
 - Enhanced `Component` base class with `init()`, `render()`, `destroy()` lifecycle
 - Updated `nativeStore.ts` exports for better TypeScript support
 - Improved migration documentation with usage examples
-
-### Fixed
-
 - Encoding issues in PlayerPanel component (now using UTF-8 compatible code)
 - Missing exports in nativeX index.ts
 - Native store type definitions for better TypeScript support
 - Component lifecycle management (attach/detach event listeners)
 
-### Planned
+### Removed
 
-- Complete migration of all UI components from React to native JS
-- Phaser game UI integration with native components
-- Performance optimization for native components
-- Automated testing for native components
+- Duplicate `[Unreleased]` section in CHANGELOG.md
+- Obsolete migration-related entries: nativeX migration is frozen and not in progress
 
 ---
 

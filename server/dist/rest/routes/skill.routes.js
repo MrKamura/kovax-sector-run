@@ -3,6 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.handleSkills = exports.handleMutation = void 0;
 const playerRepo_1 = require("../playerRepo");
 const mutation_1 = require("../../game/shared/mutation");
+const appearance_util_1 = require("../../game/game/appearance.util");
 const http_1 = require("../http");
 const getMutationState = (player) => {
     const raw = player.get("mutations");
@@ -80,6 +81,7 @@ const handleMutation = async (req, res, ctx, auth) => {
             upgradeInProgress: mutations.upgradeInProgress,
         });
         await player.save();
+        void (0, appearance_util_1.refreshPresenceAppearance)(ctx, user.id);
         (0, http_1.sendJson)(res, 200, {
             mutations: getMutationState(player),
             tokens,
@@ -125,6 +127,7 @@ const handleMutation = async (req, res, ctx, auth) => {
             upgradeInProgress: null,
         });
         await player.save();
+        void (0, appearance_util_1.refreshPresenceAppearance)(ctx, user.id);
         (0, http_1.sendJson)(res, 200, {
             mutations: getMutationState(player),
             tokens,

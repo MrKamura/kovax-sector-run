@@ -1,5 +1,11 @@
 # Frontend
 
+> **Canonical UI = React**: `index.html` → `src/main.tsx` → `src/App.tsx`.
+> Native-ветка (`src/components/nativeX/`, `src/native/`) — **замороженный экспериментальный черновик**,
+> в приложении не используется: [MIGRATION.md](./MIGRATION.md).
+> 
+> NativeX migration is **frozen and not in progress**.
+
 ## Build / dev
 
 - Entry: `index.html` → `src/main.tsx` (React `createRoot`), config: `vite.config.mts`
@@ -20,7 +26,7 @@ Styles: `src/page.module.css`. UI constants: `src/constants.ts`.
 
 ## State
 
-`src/store/gameStore.ts` — Zustand + Immer:
+`src/store/gameStore.ts` — vanilla store facade (`createStore`) + React `useGameStore` selector (Object.is):
 
 - `user`, `player`, auth/session
 - skills / mutations / cooldowns
@@ -28,7 +34,7 @@ Styles: `src/page.module.css`. UI constants: `src/constants.ts`.
 - quests / tournament UI state
 - `applyPlayerUpdate` — level-up celebration via `previousLevel` **before** merging the patch
 
-`src/store/nativeStore.ts` — Native store (Zustand-compatible API without React hooks):
+`src/store/nativeStore.ts` — Native store (frozen nativeX draft, не используется в React):
 
 - `createNativeStore<T>` — create store with initial state
 - `subscribeToStore` — subscribe to state changes
@@ -46,20 +52,25 @@ REST calls go to `/api/*` (served by the game process, `server/rest/`).
 | `src/components/PhaserArena.tsx` | Scene, input, shooting, sync |
 | `PhaserArena/socketSchemas.ts` | Zod for inbound messages |
 | `PhaserArena/socketHandlers.ts` | Presence/world helpers |
+| `PhaserArena/socketDispatch.ts` | Socket message dispatch table |
 | `PhaserArena/remotePlayers.ts` | Other players |
 | `PhaserArena/constants.ts` | Client spawn-immunity sentinel |
 
-Global WS for UI buttons: `getGlobalSocket` / `setGlobalSocket` in `QuestButton.tsx`.
+Global WS for UI buttons: unified module `src/lib/globalSocket.ts` exports `getGlobalSocket`, `setGlobalSocket`, `getCurrentSocket`, `isSocketAvailable`, `sendSocketMessage`.
 
 ## UI components (`src/components/`)
 
-PlayerPanel, QuestPanel, QuestButton, ChatPanel, SettingsMenu, TournamentButton, MutationButton, SectorButton (lower-grade travel), Death/LevelUp/Exit/QuestComplete overlays, TutorialOverlay, Splash, IntroStory, Nickname/ShipSelect screens.
+PlayerPanel, QuestPanel, QuestButton, ChatPanel, SettingsMenu, TournamentButton, MutationButton, SectorButton (lower-grade travel), Death/LevelUp/Exit/QuestComplete overlays, TutorialOverlay, Splash, IntroStory, Nickname screen. **Removed**: Ship/keeper select UI components (ShipSelectScreen, ShipChoiceCard) — base `keeper19` only.
+
+HUD alerts: Quest `!` only when a quest can be started now; Mutation `!` when a skill can be bought/upgraded (affordable) — those skills are highlighted in the panel. WS for HUD: `getCurrentSocket()` from `src/lib/globalSocket.ts` (OPEN only).
+
+Keeper visual evolution: see [docs/keeper-evolution.md](./keeper-evolution.md). Phases 1–4: appearance, locked base keeper, playstyle archetype, accent sprite add-ons (`public/assets/keepers/addons/`).
 
 Hooks: `src/hooks/` — `useChat`, `useSplash`, `useIntroStory`, `useTutorial`, skill hotkeys, cooldown.
 
-## Native hooks (`src/hooks/`)
+## Native hooks (`src/hooks/`) — frozen draft
 
-Native JS hooks without React dependencies:
+Native JS hooks замороженного черновика (в React-потоке не используются):
 
 | File | Role |
 |------|------|
@@ -69,36 +80,44 @@ Native JS hooks without React dependencies:
 
 All native hooks provide `createXMachine()` functions that return machines with `getState()`, `subscribe()`, and lifecycle methods (`enter`, `leave`, `destroy`).
 
-## Native UI (`src/components/nativeX/`)
+## Native UI (`src/components/nativeX/`) — frozen draft
 
-New native JS UI library for gradual migration from React:
+⚠️ **QUARANTINE STATUS**: This code is a **frozen experimental draft** and **NOT PART OF LIVE GAME UI**. 
+Do not import or use these components in production code.
 
-| File | Role |
-|------|------|
-| `Component.ts` | Base class for all components |
-| `Button.ts` | Button component |
-| `Input.ts` | Input field component |
-| `Card.ts` | Card container component |
-| `AuthScreen.ts` | Login/register screen |
-| `index.ts` | All exports |
-| `nativeX.config.ts` | Configuration |
-| `examples.ts` | Usage examples |
-| `SettingsMenu.ts` | Game settings menu |
-| `ShipChoiceCard.ts` | Ship choice card |
-| `PlayerPanel.ts` | Player status panel |
-| `QuestPanel.ts` | Quest tracking panel |
-| `ChatPanel.ts` | In-game chat panel |
-| `NicknameScreen.ts` | Nickname selection screen |
-| `ShipSelectScreen.ts` | Ship/keeper selection screen |
-| `DeathOverlay.ts` | Death screen |
-| `LevelUpOverlay.ts` | Level-up screen |
-| `ExitOverlay.ts` | Exit countdown overlay |
-| `QuestCompleteOverlay.ts` | Quest completion overlay |
-| `TutorialOverlay.ts` | Tutorial hints |
-| `QuestButton.ts` | Quest button |
-| `TournamentButton.ts` | Tournament button |
-| `MutationButton.ts` | Mutation button |
-| `SplashScreen.ts` | Splash screen |
+Known issues:
+- **`PlayerPanel.ts` is a duplicate of `AuthScreen.ts`** - it implements login/register functionality, not a player HUD
+- **Unfinished components** - many components are stubs or incomplete
+- **No integration** - these components are not connected to game state or WebSocket
+- **Encoding**: Russian comments display correctly (UTF-8), but some files may have mixed encoding
+
+Components marked as "❌ BROKEN" should not be used:
+
+| File | Role | Status |
+|------|------|--------|
+| `Component.ts` | Base class | ✅ OK (foundation) |
+| `Button.ts` | Button component | ✅ OK (basic) |
+| `Input.ts` | Input field | ✅ OK (basic) |
+| `Card.ts` | Card container | ✅ OK (basic) |
+| `AuthScreen.ts` | Login/register screen | ✅ OK (functional) |
+| `PlayerPanel.ts` | **Player status panel** | ❌ BROKEN (actually auth duplicate) |
+| `QuestPanel.ts` | Quest tracking | ⚠️ UNTESTED |
+| `ChatPanel.ts` | In-game chat | ⚠️ UNTESTED |
+| `NicknameScreen.ts` | Nickname selection | ⚠️ UNTESTED |
+| `ShipSelectScreen.ts` | Ship selector | ⚠️ UNTESTED |
+| `DeathOverlay.ts` | Death screen | ⚠️ UNTESTED |
+| `LevelUpOverlay.ts` | Level-up screen | ⚠️ UNTESTED |
+| `ExitOverlay.ts` | Exit overlay | ⚠️ UNTESTED |
+| `QuestCompleteOverlay.ts` | Quest completion | ⚠️ UNTESTED |
+| `TutorialOverlay.ts` | Tutorial hints | ⚠️ UNTESTED |
+| `QuestButton.ts` | Quest button | ⚠️ UNTESTED |
+| `TournamentButton.ts` | Tournament button | ⚠️ UNTESTED |
+| `MutationButton.ts` | Mutation button | ⚠️ UNTESTED |
+| `SplashScreen.ts` | Splash screen | ⚠️ UNTESTED |
+| `SettingsMenu.ts` | Settings | ⚠️ UNTESTED |
+| `ShipChoiceCard.ts` | Ship card | ⚠️ UNTESTED |
+
+**DO NOT USE in production code.** See `docs/MIGRATION.md` for React-based UI architecture.
 
 Core modules (`src/native/`):
 
@@ -106,7 +125,7 @@ Core modules (`src/native/`):
 |------|------|
 | `ScreenManager.ts` | Screen transitions |
 | `EventEmitter.ts` | Event system |
-| `main.ts` | App entry example |
+| `main.ts` | Quarantined entry stub (не point входа) |
 
 Details: [docs/native.md](./native.md).
 

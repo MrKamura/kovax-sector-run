@@ -1,5 +1,5 @@
 import { GAME_TITLE } from "../constants";
-import styles from "../page.module.css";
+import styles from "@/page.module.css";
 
 type NicknameScreenProps = {
   nickname: string;

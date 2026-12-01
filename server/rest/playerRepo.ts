@@ -1,48 +1,18 @@
 import { DEFAULT_PLAYER } from "../game/shared/gameDefaults";
+import { clampLevel, expToNextLevel, playerStatsForLevel, energyCapForLevel } from "../game/shared/utils";
 import type { DbService, Player } from "../game/game/db.service";
 import type { MonsterProgressEntry } from "../game/models";
 
 const HEALTH_REGEN_INTERVAL_MS = 3000;
-const BASE_MAX_HEALTH = 100;
-const BASE_DAMAGE = 12;
-const BASE_ENERGY_CAP = 10;
-const ENERGY_PER_LEVEL = 3;
 const MAX_PLAYER_LEVEL = 100;
 
-const clampLevel = (level: number) => {
-  const n = Number(level);
-  if (!Number.isFinite(n)) return 1;
-  return Math.max(1, Math.min(MAX_PLAYER_LEVEL, n));
-};
-
-export const expToNextLevel = (level: number) =>
-  100 + Math.max(0, clampLevel(level) - 1) * 60;
-const maxHealthForLevel = (level: number) =>
-  BASE_MAX_HEALTH + Math.max(0, clampLevel(level) - 1) * 8;
-const damageForLevel = (level: number) =>
-  BASE_DAMAGE + Math.max(0, clampLevel(level) - 1) * 2;
-const energyCapForLevel = (level: number) =>
-  BASE_ENERGY_CAP + Math.floor(Math.max(0, clampLevel(level) - 1) / ENERGY_PER_LEVEL);
-
+/** Phase 2: cosmetic shells — no combat difference. */
 const PLAYER_MONSTER_MODS: Record<string, { maxHealth: number; damage: number }> = {
-  keeper19: { maxHealth: 0.85, damage: 0.85 },
-  keeper20: { maxHealth: 1.2, damage: 1.2 },
+  keeper19: { maxHealth: 1, damage: 1 },
+  keeper20: { maxHealth: 1, damage: 1 },
 };
 
-export const statsForLevel = (level: number, shipChoice?: string | null) => {
-  const base = {
-    maxHealth: maxHealthForLevel(level),
-    damage: damageForLevel(level),
-  };
-  if (!shipChoice || !PLAYER_MONSTER_MODS[shipChoice]) {
-    return base;
-  }
-  const mod = PLAYER_MONSTER_MODS[shipChoice];
-  return {
-    maxHealth: Math.round(base.maxHealth * mod.maxHealth),
-    damage: Math.round(base.damage * mod.damage),
-  };
-};
+
 
 type MutationState = {
   purchasedSkills: string[];
@@ -163,7 +133,7 @@ const ensureHealthDefaults = async (player: PlayerRecord, shipChoice?: string | 
     changed = true;
   }
   const desiredExpToNext = expToNextLevel(level);
-  const stats = statsForLevel(level, shipChoice);
+  const stats = playerStatsForLevel(level, shipChoice);
   const desiredDamage = stats.damage;
   const desiredMaxHealth = stats.maxHealth;
   if (player.expToNext == null || player.expToNext !== desiredExpToNext) {
@@ -240,7 +210,7 @@ const ensureMonsterProgress = async (player: PlayerRecord, shipChoice?: string |
   const rawExpToNext = Number(existingRaw?.expToNext);
   const expToNext =
     Number.isFinite(rawExpToNext) && rawExpToNext > 0 ? rawExpToNext : expToNextLevel(level);
-  const stats = statsForLevel(level, shipChoice);
+  const stats = playerStatsForLevel(level, shipChoice);
   const rawMaxHealth = Number(existingRaw?.maxHealth);
   const maxHealth =
     Number.isFinite(rawMaxHealth) && rawMaxHealth > 0 ? rawMaxHealth : stats.maxHealth;

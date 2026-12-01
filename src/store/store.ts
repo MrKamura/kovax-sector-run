@@ -19,6 +19,7 @@ export interface Store<T extends object> {
  */
 export function createStore<T extends object>(initial: T): Store<T> {
   let state: T = initial;
+  let version = 0;
   const listeners = new Set<StoreListener<T>>();
 
   const getState = (): T => state;
@@ -33,6 +34,9 @@ export function createStore<T extends object>(initial: T): Store<T> {
     } else {
       state = { ...state, ...partial };
     }
+    version += 1;
+    // Stamp helps React selectors notice in-place nested mutations.
+    (state as T & { __v?: number }).__v = version;
     for (const listener of [...listeners]) {
       listener(state, prev);
     }

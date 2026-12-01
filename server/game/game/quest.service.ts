@@ -18,7 +18,7 @@ export interface QuestProgress {
   rewardExp: number;
   rewardTokens: number;
   timeRemaining: number; // milliseconds
-  expired?: boolean; // Флаг, что квест истек по времени (не выполнен)
+  expired?: boolean; // Quest expired flag
 }
 
 /** CamelCase shape returned by DbService daily-quest helpers / mapped from raw SQL. */
@@ -95,9 +95,8 @@ export class QuestService {
 
       const { todayStartUTC } = this.getMoscowDayBounds();
       const now = new Date();
-      console.log(`[QuestService] createQuest: userId=${userId}, sectorId=${sectorId}, todayStartUTC=${todayStartUTC.toISOString()}`);
 
-      // Проверяем, был ли квест этого типа уже выполнен сегодня в этом секторе
+      // Check if quest was completed today
       const existingResult = await this.db.pool.query(
         `SELECT * FROM daily_quests
          WHERE user_id = $1 AND sector_id = $2 AND quest_type = $3 AND started_at >= $4
@@ -109,32 +108,22 @@ export class QuestService {
         ? this.mapRawQuest(existingResult.rows[0])
         : null;
 
-      console.log(`[QuestService] createQuest: existingToday for sector ${sectorId}, type ${questType}:`, existingToday ? {
-        id: existingToday.id,
-        sectorId: existingToday.sectorId,
-        questType: existingToday.questType,
-        completedAt: existingToday.completedAt,
-        failedAt: existingToday.failedAt,
-      } : 'null');
-
       // If this quest type was successfully completed today, do not allow creating again until next day
       const completedAtMs = this.toMs(existingToday?.completedAt);
       if (existingToday && completedAtMs != null && completedAtMs >= todayStartUTC.getTime()) {
-        console.log(`[QuestService] createQuest: quest already completed today, existingToday.id=${existingToday.id}, completedAt=${new Date(completedAtMs).toISOString()}`);
         return null; // Квест уже успешно выполнен сегодня
       }
 
-      // If there is an active quest of this type (not completed and not expired), return it
+      // Check for active quest
       if (existingToday && !existingToday.completedAt) {
         const expiresAt = this.toMs(existingToday.expiresAt)!;
         const nowMs = Date.now();
 
         // Проверяем, не истёк ли квест
         if (nowMs >= expiresAt) {
-          console.log(`[QuestService] createQuest: quest ${existingToday.id} has expired (expiresAt=${new Date(expiresAt).toISOString()}), will create new one`);
-          // Квест истёк — удаляем его из БД, чтобы можно было создать новый
+          // Expired quest - delete and create new
           await this.db.deleteDailyQuests({ id: existingToday.id });
-          // Продолжаем создание нового квеста ниже
+          // Continue with new quest creation
         } else {
           const timeRemaining = Math.max(0, expiresAt - nowMs);
           return {
@@ -147,7 +136,7 @@ export class QuestService {
             startedAt: this.toMs(existingToday.startedAt)!,
             expiresAt,
             completedAt: null,
-            failedAt: null, // Отменённые квесты удаляются, поэтому всегда null
+            failedAt: null,
             rewardExp: existingToday.rewardExp,
             rewardTokens: existingToday.rewardTokens,
             timeRemaining,
@@ -155,15 +144,15 @@ export class QuestService {
         }
       }
 
-      // Параметры квеста в зависимости от типа
+      // Set quest parameters by type
       let killsRequired: number;
       let timeLimitMinutes: number;
       let rewardExp: number;
       let rewardTokens: number;
 
       if (questType === "pvp_kills") {
-        killsRequired = 3; // Убить 3 игроков
-        timeLimitMinutes = 10; // 10 минут на выполнение
+        killsRequired = 3; // PvP kills required
+        timeLimitMinutes = 10; // Time limit minutes
         rewardExp = 500;
         rewardTokens = 150;
       } else {
@@ -224,8 +213,8 @@ export class QuestService {
       }
       const now = new Date();
 
-      // Для тестов: всегда создаем новый квест (бесконечное выполнение)
-      // В продакшене нужно раскомментировать проверку на существующий квест
+      // Test mode: always create new quest
+      // Uncomment for production to check existing quests
       /*
       const existing = await this.db.getDailyQuests({
         userId,
@@ -234,8 +223,8 @@ export class QuestService {
       });
       */
 
-      // Создаем новый квест
-      const timeLimitMinutes = 5; // Время на выполнение: 5 минут для убийства 20 мобов
+      // Create new quest
+      const timeLimitMinutes = 5;
       const expiresAt = new Date(now.getTime() + timeLimitMinutes * 60 * 1000);
       const quest = await this.db.createDailyQuest({
         userId,
@@ -384,7 +373,6 @@ export class QuestService {
       }
       const quest = await this.db.getDailyQuestById(questId);
       if (!quest || quest.completedAt) {
-        console.log(`[QuestService] completeQuest: quest not found or already completed, questId=${questId}`);
         return null;
       }
 
@@ -398,10 +386,8 @@ export class QuestService {
         return null;
       }
 
-      console.log(`[QuestService] Completing quest: id=${quest.id}, userId=${quest.userId}, sectorId=${quest.sectorId}`);
       const now = new Date();
       await this.db.updateDailyQuest(quest.id, { completedAt: now });
-      console.log(`[QuestService] Quest completed: id=${quest.id}, completedAt=${now.toISOString()}`);
 
       // Record completion per sector in user database (for stats/history)
       try {
@@ -456,7 +442,6 @@ export class QuestService {
       }
       const { todayStartUTC, tomorrowStart } = this.getMoscowDayBounds();
       const now = new Date();
-      console.log(`[QuestService] getQuestInfo: userId=${userId}, sectorId=${sectorId}, questType=${questType || 'all'}, todayStartUTC=${todayStartUTC.toISOString()}, now=${now.toISOString()}`);
 
       // Проверяем квесты для этого сектора сегодня (только указанного типа, если указан)
       let existingResult;
@@ -476,43 +461,42 @@ export class QuestService {
         );
       }
       const existingToday = existingResult.rows.map((row: Record<string, any>) => this.mapRawQuest(row));
+      const timeUntilReset = Math.max(0, tomorrowStart.getTime() - now.getTime());
 
-      console.log(`[QuestService] getQuestInfo result for sector ${sectorId}${questType ? `, type ${questType}` : ''}:`, existingToday.length, 'quest(s) found');
+      // available = можно взять новый квест (не «уже активен»).
+      const ofType = (type: QuestType) =>
+        existingToday.filter((q) => q.questType === type);
+      const isActive = (type: QuestType) =>
+        ofType(type).some((q) => !q.completedAt);
+      const completedOf = (type: QuestType) =>
+        ofType(type).find((q) => q.completedAt);
 
-      // Проверяем, есть ли активные квесты (не завершённые)
-      // Отменённые/истёкшие квесты удаляются из БД, поэтому проверка failedAt не нужна
-      const hasActiveQuest = existingToday.some(q => !q.completedAt);
-
-      // Если есть активные квесты, квесты доступны
-      if (hasActiveQuest) {
-        console.log(`[QuestService] Quest available for sector ${sectorId}${questType ? `, type ${questType}` : ''} (has active quests)`);
-        return {
-          available: true,
-          completedAt: null,
-          timeUntilReset: null,
-        };
+      if (questType) {
+        if (isActive(questType)) {
+          return { available: false, completedAt: null, timeUntilReset: null };
+        }
+        const done = completedOf(questType);
+        if (done) {
+          return {
+            available: false,
+            completedAt: this.toMs(done.completedAt),
+            timeUntilReset,
+          };
+        }
+        return { available: true, completedAt: null, timeUntilReset: null };
       }
 
-      // Если есть завершенные квесты, находим самый последний для времени завершения
-      const completedQuests = existingToday.filter(q => q.completedAt);
-      if (completedQuests.length > 0) {
-        // Берем самый последний завершенный квест
-        const lastCompleted = completedQuests[0];
-        const timeUntilReset = tomorrowStart.getTime() - Date.now();
-        console.log(`[QuestService] Quest${questType ? ` (type ${questType})` : 's'} completed for sector ${sectorId}, timeUntilReset=${timeUntilReset}`);
-        return {
-          available: false,
-          completedAt: this.toMs(lastCompleted.completedAt),
-          timeUntilReset: Math.max(0, timeUntilReset),
-        };
+      const canStartMob = !isActive("mob_kills") && !completedOf("mob_kills");
+      const canStartPvp = !isActive("pvp_kills") && !completedOf("pvp_kills");
+      if (canStartMob || canStartPvp) {
+        return { available: true, completedAt: null, timeUntilReset: null };
       }
 
-      // Нет квестов сегодня - доступны
-      console.log(`[QuestService] Quest available for sector ${sectorId}${questType ? `, type ${questType}` : ''} (no quests today)`);
+      const lastCompleted = existingToday.find((q) => q.completedAt) ?? null;
       return {
-        available: true,
-        completedAt: null,
-        timeUntilReset: null,
+        available: false,
+        completedAt: lastCompleted ? this.toMs(lastCompleted.completedAt) : null,
+        timeUntilReset: lastCompleted ? timeUntilReset : null,
       };
     } catch (err) {
       console.error("Failed to get quest info:", err);
@@ -540,21 +524,22 @@ export class QuestService {
       );
       const existingToday = existingResult.rows.map((row: Record<string, any>) => this.mapRawQuest(row));
 
-      // If there is any active quest, quests are available
-      // Отменённые/истёкшие квесты удаляются из БД, поэтому проверка failedAt не нужна
-      const hasActiveQuest = existingToday.some(q => !q.completedAt);
-      if (hasActiveQuest) {
-        return true;
-      }
-
-      // Check per quest type: unavailable only if both types are successfully completed today
-      const mobCompleted = existingToday.some(q => q.questType === "mob_kills" && q.completedAt);
-      const pvpCompleted = existingToday.some(q => q.questType === "pvp_kills" && q.completedAt);
-      if (mobCompleted && pvpCompleted) {
-        return false; // Both completed today, no quests until next day
-      }
-      // At least one type can be taken (either not completed or only failed/canceled)
-      return true;
+      // true only if at least one quest type can still be started (not active, not completed today)
+      const mobActive = existingToday.some(
+        (q) => q.questType === "mob_kills" && !q.completedAt
+      );
+      const pvpActive = existingToday.some(
+        (q) => q.questType === "pvp_kills" && !q.completedAt
+      );
+      const mobCompleted = existingToday.some(
+        (q) => q.questType === "mob_kills" && q.completedAt
+      );
+      const pvpCompleted = existingToday.some(
+        (q) => q.questType === "pvp_kills" && q.completedAt
+      );
+      const canStartMob = !mobActive && !mobCompleted;
+      const canStartPvp = !pvpActive && !pvpCompleted;
+      return canStartMob || canStartPvp;
     } catch (err) {
       console.error("Failed to check quest availability:", err);
       return false;
@@ -644,14 +629,12 @@ export class QuestService {
 
       const quests = await this.db.getDailyQuests(whereClause);
       if (quests.length === 0) {
-        console.log(`[QuestService] Cancelled (deleted) 0 quest(s) for user ${userId} in sector ${sectorId}${questType ? ` (type: ${questType})` : ' (all types)'}`);
         return false;
       }
 
       // Удаляем запись квеста вместо пометки failedAt - так пользователь может взять квест снова
       await this.db.deleteDailyQuests({ id: quests.map(q => q.id) });
 
-      console.log(`[QuestService] Cancelled (deleted) ${quests.length} quest(s) for user ${userId} in sector ${sectorId}${questType ? ` (type: ${questType})` : ' (all types)'}`);
       return true;
     } catch (err) {
       console.error("Failed to cancel quest:", err);
@@ -791,7 +774,6 @@ export class QuestService {
       });
 
       if (quests.length === 0) {
-        console.log(`[QuestService] Failed 0 PvP quest(s) for user ${userId} in sector ${sectorId}`);
         return false;
       }
 
@@ -800,7 +782,6 @@ export class QuestService {
         { id: quests.map(q => q.id) }
       );
 
-      console.log(`[QuestService] Failed ${quests.length} PvP quest(s) for user ${userId} in sector ${sectorId}`);
       return true;
     } catch (err) {
       console.error("Failed to fail PvP quest:", err);
@@ -818,8 +799,6 @@ export class QuestService {
         return;
       }
       const now = new Date();
-
-      console.log(`QuestService: resetExpiredQuests - starting at ${now.toISOString()}`);
 
       // Получаем все выполненные квесты (completedAt IS NOT NULL)
       const completedQuests = await this.db.getDailyQuests({
@@ -845,7 +824,6 @@ export class QuestService {
 
       if (idsToReset.length > 0) {
         await this.db.updateDailyQuests({ completedAt: null }, { id: idsToReset });
-        console.log(`QuestService: resetExpiredQuests - reset ${idsToReset.length} completed quests`);
       }
 
       // Удаляем все остальные выполненные квесты
@@ -855,10 +833,7 @@ export class QuestService {
 
       if (idsToDelete.length > 0) {
         await this.db.deleteDailyQuests({ id: idsToDelete });
-        console.log(`QuestService: resetExpiredQuests - deleted ${idsToDelete.length} old completed quests`);
       }
-
-      console.log(`QuestService: resetExpiredQuests - completed at ${now.toISOString()}`);
     } catch (err) {
       console.error("Failed to reset expired quests:", err);
     }

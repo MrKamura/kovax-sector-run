@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from "react";
-import styles from "./page.module.css";
+import styles from "@/page.module.css";
 import { useGameStore, gameStore } from "@/store/gameStore";
 import SpaceArena from "@/components/SpaceArena";
 import { SKILL_SLOT_COUNT } from "../server/game/shared/skills";
 import { AuthScreen } from "@/components/home/AuthScreen";
 import { NicknameScreen } from "./components/NicknameScreen";
-import { ShipSelectScreen } from "./components/ShipSelectScreen";
 import { SplashScreen } from "./components/SplashScreen";
 import { IntroStoryOverlay } from "./components/IntroStoryOverlay";
 import { DeathOverlay } from "./components/DeathOverlay";
@@ -25,7 +24,6 @@ import {
   useChat,
   useIntroStory,
   useSplash,
-  useKeeperFormDisplay,
   useCooldownTick,
   useSkillHotkeys,
   useTutorial,
@@ -60,7 +58,6 @@ export default function Home() {
   const exitCountdown = useGameStore((s) => s.exitCountdown);
   const requestExitGame = useGameStore((s) => s.requestExitGame);
   const setNickname = useGameStore((s) => s.setNickname);
-  const setShipChoice = useGameStore((s) => s.setShipChoice);
   const triggerSkillSlot = useGameStore((s) => s.triggerSkillSlot);
   const setSkillSlots = useGameStore((s) => s.setSkillSlots);
   const skillCooldowns = useGameStore((s) => s.skillCooldowns);
@@ -68,16 +65,14 @@ export default function Home() {
 
   const [nickname, setNicknameValue] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
-  const [monsterSaving, setMonsterSaving] = useState(false);
   const [showIntroAfterAuth, setShowIntroAfterAuth] = useState(false);
   const [draggedSkillSlot, setDraggedSkillSlot] = useState<number | null>(null);
   const justSubmittedAuth = useRef(false);
   const gameContainerRef = useRef<HTMLDivElement>(null);
 
   const needsNickname = !!user && !user.nickname;
-  const needsShip = !!user && !!user.nickname && !user.shipChoice;
 
-  const chatActive = !!user && !needsNickname && !needsShip;
+  const chatActive = !!user && !needsNickname;
   const chat = useChat(chatActive, user?.id ?? null);
 
   const splash = useSplash(!!user && showIntroAfterAuth);
@@ -93,14 +88,7 @@ export default function Home() {
   const showIntroStory =
     showIntroStoryActive && !introStory.introStoryDismissed;
 
-  const showKeeperSelectionAfterIntro =
-    !!user &&
-    needsShip &&
-    introStory.introStoryDismissed &&
-    introStory.showKeeperSelectionAfterIntro;
-
-  const keeperForm = useKeeperFormDisplay(player, user);
-  const isInGame = !!user && !needsNickname && !needsShip;
+  const isInGame = !!user && !needsNickname;
   const tutorial = useTutorial(isInGame);
   useCooldownTick(skillCooldowns, vengeance?.expiresAt);
   useSkillHotkeys(isInGame && !menuOpen && !tutorial.tutorialActive);
@@ -124,17 +112,6 @@ export default function Home() {
       setShowIntroAfterAuth(true);
     }
   }, [user]);
-
-  const handleMonsterChange = async (choice: "keeper19" | "keeper20") => {
-    if (monsterSaving) return;
-    setMonsterSaving(true);
-    try {
-      await setShipChoice(choice);
-      await loadPlayer();
-    } finally {
-      setMonsterSaving(false);
-    }
-  };
 
   const resources = player?.resources ?? { scrap: 0, tokens: 0 };
   const exp = player?.exp ?? 0;
@@ -189,21 +166,7 @@ export default function Home() {
           />
         )}
 
-        {showKeeperSelectionAfterIntro && (
-          <ShipSelectScreen
-            formA={keeperForm.formA}
-            formB={keeperForm.formB}
-            maxHp={keeperForm.maxHp}
-            maxDmg={keeperForm.maxDmg}
-            maxSpd={keeperForm.maxSpd}
-            pct={keeperForm.pct}
-            onSelectKeeper={(key) => void setShipChoice(key)}
-            onLogout={logout}
-            authError={authError}
-          />
-        )}
-
-        {user && !needsNickname && !needsShip && (
+        {user && !needsNickname && (
           <div
             ref={gameContainerRef}
             className={`${styles.sceneWrapper} ${
@@ -356,14 +319,6 @@ export default function Home() {
                 sfxVolume={sfxVolume}
                 onMusicVolumeChange={setMusicVolume}
                 onSfxVolumeChange={setSfxVolume}
-                formA={keeperForm.formA}
-                formB={keeperForm.formB}
-                maxHp={keeperForm.maxHp}
-                maxDmg={keeperForm.maxDmg}
-                maxSpd={keeperForm.maxSpd}
-                pct={keeperForm.pct}
-                currentShip={user?.shipChoice ?? null}
-                onShipChange={handleMonsterChange}
                 onClose={() => setMenuOpen(false)}
                 onContinue={() => setMenuOpen(false)}
                 onExitGame={requestExitGame}
@@ -371,8 +326,6 @@ export default function Home() {
                   gameStore.getState().setExitThenLogout(true);
                   requestExitGame();
                 }}
-                shipChangeLoading={monsterSaving}
-                authLoading={authLoading}
                 exitCountdown={exitCountdown}
               />
             )}

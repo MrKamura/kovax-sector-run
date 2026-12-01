@@ -31,6 +31,8 @@ export interface PresenceEntry {
   hasPvpQuest?: boolean;
   /** Cooldown for free travel to a lower-grade sector (UI, no black hole). */
   lastLowerGradeTravelAt?: number;
+  /** Visual evolution snapshot (cosmetics only). */
+  appearance?: import("../shared/keeperAppearance").KeeperAppearance;
 }
 
 export interface SectorConfig {

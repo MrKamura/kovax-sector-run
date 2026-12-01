@@ -1,6 +1,7 @@
-import { useEffect, useSyncExternalStore, useState } from "react";
+import { useRef, useSyncExternalStore } from "react";
 import { createStore, type Store } from "./store";
 import { getSkillDef } from "../../server/game/shared/skills";
+import type { KeeperAppearance } from "../../server/game/shared/keeperAppearance";
 import {
   getEffectiveEnergyCost,
   getContinuousBeamParams,
@@ -170,6 +171,9 @@ type GameStore = {
     color: string;
   } | null;
   setCurrentSectorMeta: (meta: GameStore["currentSectorMeta"]) => void;
+  /** Local keeper visual evolution snapshot (from presence / skills) */
+  keeperAppearance: KeeperAppearance | null;
+  setKeeperAppearance: (appearance: KeeperAppearance | null) => void;
   /** Whether PvP is allowed in the current sector (false = white sector; hide PvP quest) */
   currentSectorPvpAllowed: boolean;
   setCurrentSectorPvpAllowed: (value: boolean) => void;
@@ -187,7 +191,6 @@ type GameStore = {
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
   setNickname: (nickname: string) => Promise<void>;
-  setShipChoice: (ship: string) => Promise<void>;
   collectResource: (resource: "scrap" | "tokens") => Promise<void>;
   consumeEnergy: (amount?: number) => Promise<void>;
   damagePlayer: (amount: number) => Promise<void>;
@@ -330,7 +333,7 @@ export const gameStore: Store<GameStore> = (() => {
   setDailyQuest: (quest) => set({ dailyQuest: quest }),
   activeQuests: [],
   setActiveQuests: (quests) => set({ activeQuests: quests }),
-  questAvailable: true,
+  questAvailable: false,
   setQuestAvailable: (available: boolean) => set({ questAvailable: available }),
   currentSectorQuestInfo: null,
   setCurrentSectorQuestInfo: (info) => set({ currentSectorQuestInfo: info }),
@@ -338,6 +341,8 @@ export const gameStore: Store<GameStore> = (() => {
   setCurrentSectorId: (id) => set({ currentSectorId: id }),
   currentSectorMeta: null,
   setCurrentSectorMeta: (meta) => set({ currentSectorMeta: meta }),
+  keeperAppearance: null,
+  setKeeperAppearance: (appearance) => set({ keeperAppearance: appearance }),
   currentSectorPvpAllowed: false,
   setCurrentSectorPvpAllowed: (value) => set({ currentSectorPvpAllowed: value }),
   questCompleteReward: null,
@@ -481,22 +486,6 @@ export const gameStore: Store<GameStore> = (() => {
     } catch (error) {
       set({
         authError: error instanceof Error ? error.message : "Nickname failed.",
-        authLoading: false,
-      });
-    }
-  },
-  setShipChoice: async (ship) => {
-    set({ authLoading: true, authError: null });
-    try {
-      const data = await request<{ user: UserState }>("/api/user/ship", {
-        method: "POST",
-        body: JSON.stringify({ ship }),
-      });
-      saveCachedUser(data.user);
-      set({ user: data.user, authLoading: false });
-    } catch (error) {
-      set({
-        authError: error instanceof Error ? error.message : "Ship failed.",
         authLoading: false,
       });
     }
@@ -795,16 +784,30 @@ export const gameStore: Store<GameStore> = (() => {
   return store;
 })();
 
-// React hook for Zustand-like usage - using useState for simplicity
+/**
+ * React selector hook. Store often mutates nested fields in place (legacy set(s => …)),
+ * so snapshots are keyed by store version (__v) for stable useSyncExternalStore.
+ */
 export function useGameStore<T>(selector: (state: GameStore) => T): T {
-  const [state, setState] = useState<GameStore>(gameStore.getState());
-  
-  useEffect(() => {
-    const unsubscribe = gameStore.subscribe((newState: GameStore) => {
-      setState(newState);
-    });
-    return () => unsubscribe();
-  }, []);
-  
-  return selector(state);
+  const selectorRef = useRef(selector);
+  selectorRef.current = selector;
+  const cacheRef = useRef<{ v: number; value: T } | null>(null);
+
+  const subscribe = (onStoreChange: () => void) =>
+    gameStore.subscribe(() => onStoreChange());
+
+  const getSnapshot = (): { v: number; value: T } => {
+    const state = gameStore.getState() as GameStore & { __v?: number };
+    const v = state.__v ?? 0;
+    if (cacheRef.current && cacheRef.current.v === v) {
+      return cacheRef.current;
+    }
+    const next = { v, value: selectorRef.current(gameStore.getState()) };
+    cacheRef.current = next;
+    return next;
+  };
+
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot).value;
 }
+
+export type { GameStore };

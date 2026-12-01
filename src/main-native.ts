@@ -1,4 +1,10 @@
 /**
+ * ⚠️ QUARANTINE (мёртвая native-ветка, заморожена).
+ * Файл не импортируется из live-пути. Live UI = React:
+ * `index.html` → `src/main.tsx` → `src/App.tsx`.
+ * Не использовать как entry point и не развивать без отдельного решения.
+ * Подробности: docs/MIGRATION.md
+ *
  * Main entry point for native JS version of Kovax Game
  * This file provides an alternative to React-based main.tsx
  * Components can be gradually migrated from React to native JS

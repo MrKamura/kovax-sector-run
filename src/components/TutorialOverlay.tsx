@@ -1,6 +1,6 @@
 
 
-import styles from "../page.module.css";
+import styles from "@/page.module.css";
 
 type ControlHintsProps = {
   onDismiss: () => void;

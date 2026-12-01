@@ -4,6 +4,10 @@ exports.MessageHandlerService = void 0;
 const constants_1 = require("../config/constants");
 const utils_1 = require("./utils");
 const constants_2 = require("../config/constants");
+const combat_handler_1 = require("./handlers/combat.handler");
+const appearance_util_1 = require("./appearance.util");
+const keeperAppearance_1 = require("../shared/keeperAppearance");
+const keeperBase_1 = require("../shared/keeperBase");
 function startSpawnImmunityIfNeeded(entry, userId, services) {
     if (!entry || entry.invulnerableUntil < constants_1.SPAWN_IMMUNITY_UNTIL_FIRST_ACTION)
         return;
@@ -39,6 +43,10 @@ class MessageHandlerService {
             await this.handleUseBlackHole(user, message, services);
             return;
         }
+        if (message.type === "travel_lower_grade") {
+            await this.handleTravelLowerGrade(user, message, services);
+            return;
+        }
         if (message.type === "pickup_collect") {
             await this.handlePickupCollect(user, message, services);
             return;
@@ -64,11 +72,13 @@ class MessageHandlerService {
             return;
         }
         if (message.type === "enemy_hit") {
-            await this.handleEnemyHit(user, message, services);
+            const combatHandler = new combat_handler_1.CombatHandler(services);
+            await combatHandler.handleEnemyHit(user, message, services);
             return;
         }
         if (message.type === "player_hit") {
-            await this.handlePlayerHit(user, message, services);
+            const combatHandler = new combat_handler_1.CombatHandler(services);
+            await combatHandler.handlePlayerHit(user, message, services);
             return;
         }
         if (message.type === "start_quest") {
@@ -132,9 +142,7 @@ class MessageHandlerService {
         next.x = newX;
         next.y = newY;
         next.rotation = Number.isFinite(Number(message.rotation)) ? Number(message.rotation) : next.rotation;
-        if (message.shipChoice === "keeper19" || message.shipChoice === "keeper20") {
-            next.shipChoice = message.shipChoice;
-        }
+        next.shipChoice = keeperBase_1.BASE_KEEPER_ID;
         const level = Number(message.level);
         const health = Number(message.health);
         const maxHealth = Number(message.maxHealth);
@@ -171,10 +179,7 @@ class MessageHandlerService {
         const sectorPercent = constants_2.PVE_DEATH_PENALTY_PERCENT_BY_GRADE[grade] ?? constants_2.PVE_DEATH_PENALTY_PERCENT_BY_GRADE[1];
         const penaltyPercent = Math.min(100, basePercent + sectorPercent);
         try {
-            const playerRow = await services.db.Player.findOne({
-                where: { userId: user.id },
-                attributes: ["exp", "expToNext", "resources", "monsterProgress"],
-            });
+            const playerRow = await services.db.getPlayerByUserId(user.id);
             if (!playerRow)
                 return;
             const resources = playerRow.resources || { scrap: 0, tokens: 0 };
@@ -194,17 +199,17 @@ class MessageHandlerService {
             const newExp = Math.max(0, exp - lostExp);
             const newTokens = Math.max(0, tokens - lostTokens);
             const nextResources = {
-                scrap: Number(resources.scrap ?? 0) || 0,
+                ...resources,
                 tokens: newTokens,
             };
             const nextProgress = {
                 ...progress,
                 [monsterKey]: { ...stored, exp: newExp },
             };
-            await services.db.Player.update({
+            await services.db.updatePlayer(user.id, {
                 resources: nextResources,
                 monsterProgress: nextProgress,
-            }, { where: { userId: user.id } });
+            });
             entry.level = level;
             services.presence.setEntry(user.id, entry);
             services.broadcast.sendPlayerUpdate(user.id, {
@@ -274,10 +279,7 @@ class MessageHandlerService {
         let exp = 0;
         let expToNext = (0, utils_1.expToNextLevel)(level);
         let resources = { scrap: 0, tokens: 0 };
-        const expRow = await services.db.Player.findOne({
-            where: { userId: user.id },
-            attributes: ["exp", "expToNext", "resources", "monsterProgress"],
-        });
+        const expRow = await services.db.getPlayerByUserId(user.id);
         if (expRow) {
             const progress = expRow.monsterProgress || {};
             const stored = (0, utils_1.getMonsterProgressEntry)(progress, monsterKey);
@@ -290,12 +292,15 @@ class MessageHandlerService {
                 exp = Number(expRow.exp) || 0;
                 expToNext = Number(expRow.expToNext) || (0, utils_1.expToNextLevel)(level);
             }
-            resources = expRow.resources || resources;
+            resources = {
+                scrap: Number(expRow.resources?.scrap ?? 0) || 0,
+                tokens: Number(expRow.resources?.tokens ?? 0) || 0,
+            };
         }
         const stats = (0, utils_1.playerStatsForLevel)(level, monsterKey);
         const energyCap = (0, utils_1.energyCapForLevel)(level);
         const nextResources = { scrap: energyCap, tokens: Number(resources.tokens || 0) };
-        const progress = expRow ? (expRow.monsterProgress || {}) : {};
+        const progress = expRow ? expRow.monsterProgress || {} : {};
         const nextProgress = {
             ...progress,
             [monsterKey]: {
@@ -307,7 +312,7 @@ class MessageHandlerService {
                 health: stats.maxHealth,
             },
         };
-        await services.db.Player.update({
+        await services.db.updatePlayer(user.id, {
             posX: spawnX,
             posY: spawnY,
             rotation,
@@ -315,10 +320,9 @@ class MessageHandlerService {
             lastPositionAt: new Date(),
             lastHealthAt: new Date(),
             health: stats.maxHealth,
-            maxHealth: stats.maxHealth,
             resources: nextResources,
             monsterProgress: nextProgress,
-        }, { where: { userId: user.id } });
+        });
         const invulnerableUntil = Date.now() + 10000;
         const zone = sector.world.safeZone;
         const initialInSafeZone = zone &&
@@ -479,6 +483,91 @@ class MessageHandlerService {
         }
         await this.movePlayerToSector(user.id, sector.level, services);
     }
+    /** Free UI travel: same sector level, strictly lower grade (color) — no black hole required. */
+    async handleTravelLowerGrade(user, message, services) {
+        const reply = (ok, error, sectorId) => {
+            const sockets = services.presence.getSockets(user.id);
+            if (!sockets)
+                return;
+            const payload = JSON.stringify({
+                type: "travel_lower_grade_result",
+                ok,
+                error: error ?? null,
+                sectorId: sectorId ?? null,
+            });
+            for (const s of sockets) {
+                if (s.readyState === 1) {
+                    try {
+                        s.send(payload);
+                    }
+                    catch {
+                        /* ignore */
+                    }
+                }
+            }
+        };
+        const entry = services.presence.getEntry(user.id);
+        if (!entry) {
+            reply(false, "Нет присутствия");
+            return;
+        }
+        if (entry.isDead) {
+            reply(false, "Нельзя перемещаться, пока вы мертвы");
+            return;
+        }
+        const COOLDOWN_MS = 5000;
+        const now = Date.now();
+        if (entry.lastLowerGradeTravelAt && now - entry.lastLowerGradeTravelAt < COOLDOWN_MS) {
+            reply(false, "Подождите пару секунд");
+            return;
+        }
+        const current = services.sectorService.sectors.get(entry.sectorId);
+        if (!current) {
+            reply(false, "Текущий сектор не найден");
+            return;
+        }
+        const gradeFromId = (id) => {
+            const m = id.match(/-0?(\d)$/);
+            return Math.max(1, Math.min(5, m ? parseInt(m[1], 10) : 1));
+        };
+        const currentGrade = current.grade ?? gradeFromId(current.id);
+        if (currentGrade <= 1) {
+            reply(false, "Вы уже в самом низком грейде");
+            return;
+        }
+        let targetGrade = Number(message.targetGrade);
+        const targetSectorIdRaw = typeof message.targetSectorId === "string" ? message.targetSectorId : null;
+        let target = targetSectorIdRaw && services.sectorService.sectors.get(targetSectorIdRaw)
+            ? services.sectorService.sectors.get(targetSectorIdRaw)
+            : null;
+        if (target) {
+            targetGrade = target.grade ?? gradeFromId(target.id);
+        }
+        else if (Number.isFinite(targetGrade) && targetGrade >= 1 && targetGrade < currentGrade) {
+            target = services.sectorService.getSectorByLevelAndGrade(current.level, targetGrade);
+        }
+        if (!target) {
+            reply(false, "Целевой сектор не найден");
+            return;
+        }
+        if (target.id === current.id) {
+            reply(false, "Вы уже в этом секторе");
+            return;
+        }
+        if (target.level !== current.level) {
+            reply(false, "Можно переходить только в пределах того же уровня сектора");
+            return;
+        }
+        const tg = target.grade ?? gradeFromId(target.id);
+        if (tg >= currentGrade || tg < 1) {
+            reply(false, "Доступны только сектора меньшего грейда");
+            return;
+        }
+        entry.lastLowerGradeTravelAt = now;
+        services.presence.setEntry(user.id, entry);
+        await this.movePlayerToSectorById(user.id, target.id, target.level, services);
+        reply(true, undefined, target.id);
+    }
     async movePlayerToSector(userId, nextLevel, services) {
         const entry = services.presence.getEntry(userId);
         if (!entry)
@@ -599,13 +688,13 @@ class MessageHandlerService {
             // ignore
         }
         try {
-            await services.db.Player.update({
+            await services.db.updatePlayer(userId, {
                 posX: spawnX,
                 posY: spawnY,
                 rotation: 0,
                 sectorId: targetSector.id,
                 lastPositionAt: new Date(),
-            }, { where: { userId } });
+            });
         }
         catch (err) {
             console.error("Failed to persist sector travel:", err);
@@ -786,13 +875,13 @@ class MessageHandlerService {
             console.error("Failed to load quests on sector change:", err);
         }
         try {
-            await services.db.Player.update({
+            await services.db.updatePlayer(userId, {
                 posX: spawnX,
                 posY: spawnY,
                 rotation: 0,
                 sectorId: targetSector.id,
                 lastPositionAt: new Date(),
-            }, { where: { userId } });
+            });
         }
         catch (err) {
             console.error("Failed to persist sector travel:", err);
@@ -812,17 +901,14 @@ class MessageHandlerService {
             if (pickup.resource === "tokens" && (pickup.amount == null || pickup.amount > 0)) {
                 const addTokens = Math.max(1, Number(pickup.amount) || 1);
                 try {
-                    const player = await services.db.Player.findOne({
-                        where: { userId: user.id },
-                        attributes: ["resources"],
-                    });
+                    const player = await services.db.getPlayerByUserId(user.id);
                     if (player) {
                         const resources = player.resources || { scrap: 0, tokens: 0 };
                         const nextResources = {
                             scrap: Number(resources.scrap ?? 0) || 0,
                             tokens: (Number(resources.tokens ?? 0) || 0) + addTokens,
                         };
-                        await services.db.Player.update({ resources: nextResources }, { where: { userId: user.id } });
+                        await services.db.updatePlayer(user.id, { resources: nextResources });
                         services.broadcast.sendPlayerUpdate(user.id, { resources: nextResources }, services.presence);
                     }
                 }
@@ -839,6 +925,12 @@ class MessageHandlerService {
             services.broadcast.broadcastWorld(sector.id, services.sectorService, services.presence);
         }
     }
+    noteSkillPlaystyle(user, messageType, services) {
+        const key = (0, keeperAppearance_1.playstyleKeyForSkillMessage)(messageType);
+        if (!key)
+            return;
+        void (0, appearance_util_1.recordPlaystyleSkillUse)(services, user.id, key, true);
+    }
     handleSkillImmunity(user, message, services) {
         const entry = services.presence.getEntry(user.id);
         if (entry)
@@ -851,6 +943,7 @@ class MessageHandlerService {
             entry.invulnerableUntil = Date.now() + durationMs;
             services.broadcast.broadcastPresence(entry.sectorId, services.presence);
             services.broadcast.sendSelfUpdate(user.id, { serverTime: Date.now(), invulnerableUntil: entry.invulnerableUntil }, services.presence);
+            this.noteSkillPlaystyle(user, "skill_immunity", services);
         }
     }
     handleSkillHealing(user, message, services) {
@@ -865,6 +958,7 @@ class MessageHandlerService {
             entry.healingExpiresAt = Date.now() + durationMs;
             entry.lastHealingRegenAt = 0;
             services.broadcast.broadcastPresence(entry.sectorId, services.presence);
+            this.noteSkillPlaystyle(user, "skill_healing", services);
         }
     }
     handleSkillFury(user, message, services) {
@@ -882,6 +976,7 @@ class MessageHandlerService {
                 ? furyDamageMult
                 : constants_2.FURY_DAMAGE_MULT;
             services.broadcast.broadcastPresence(entry.sectorId, services.presence);
+            this.noteSkillPlaystyle(user, "skill_fury", services);
         }
     }
     handleSkillGravityPit(user, message, services) {
@@ -909,6 +1004,7 @@ class MessageHandlerService {
                 ownerUserId: user.id,
             });
             services.broadcast.broadcastWorld(entry.sectorId, services.sectorService, services.presence);
+            this.noteSkillPlaystyle(user, "skill_gravity_pit", services);
         }
     }
     handleSkillTeleport(user, message, socket, services) {
@@ -924,6 +1020,7 @@ class MessageHandlerService {
             const height = sector.config.height;
             const margin = 120;
             const castTimeMs = Math.min(5000, Math.max(500, Number(message.durationMs) || 3000));
+            this.noteSkillPlaystyle(user, "skill_teleport", services);
             setTimeout(() => {
                 const current = services.presence.getEntry(user.id);
                 const currentSector = current ? services.sectorService.sectors.get(current.sectorId) : null;
@@ -943,291 +1040,6 @@ class MessageHandlerService {
                     // client may have disconnected
                 }
             }, castTimeMs);
-        }
-    }
-    async handleEnemyHit(user, message, services) {
-        const enemyId = Number(message.enemyId);
-        const requestedDamage = Math.max(0, Number(message.damage || 0));
-        const presenceEntry = services.presence.getEntry(user.id);
-        if (presenceEntry)
-            startSpawnImmunityIfNeeded(presenceEntry, user.id, services);
-        const level = presenceEntry?.level || 1;
-        const maxDamage = (0, utils_1.playerStatsForLevel)(level, presenceEntry?.shipChoice).damage;
-        const continuousLaser = Boolean(message.continuousLaser);
-        const damageCap = continuousLaser ? maxDamage * 3 : maxDamage;
-        let damage = Math.min(requestedDamage || 0, damageCap);
-        const now = Date.now();
-        if (presenceEntry?.furyExpiresAt && presenceEntry.furyExpiresAt > now) {
-            damage = Math.round(damage * (presenceEntry.furyDamageMult ?? constants_2.FURY_DAMAGE_MULT));
-        }
-        const sector = presenceEntry ? services.sectorService.sectors.get(presenceEntry.sectorId) : null;
-        if (!sector)
-            return;
-        const enemy = sector.world.enemies.get(enemyId);
-        if (enemy && damage > 0) {
-            enemy.health = Math.max(0, enemy.health - damage);
-            if (enemy.health <= 0) {
-                sector.world.enemies.delete(enemyId);
-                const playerIsDead = presenceEntry?.isDead ?? false;
-                if (playerIsDead) {
-                    services.broadcast.broadcastWorld(sector.id, services.sectorService, services.presence);
-                }
-                else {
-                    const expGain = Math.max(1, Math.floor((25 + enemy.level * 10) / 5));
-                    const tokenAmount = (0, utils_1.tokensForMobLevel)(enemy.level);
-                    const tokenId = services.sectorService.spawnPickupPublic(sector, "tokens", enemy.x, enemy.y, tokenAmount);
-                    services.broadcast.broadcastWorld(sector.id, services.sectorService, services.presence);
-                    setTimeout(() => {
-                        if (sector.world.pickups.delete(tokenId)) {
-                            services.broadcast.broadcastWorld(sector.id, services.sectorService, services.presence);
-                        }
-                    }, constants_2.PICKUP_RESPAWN_MS);
-                    try {
-                        const progress = await services.player.awardPlayerExp(user.id, expGain, presenceEntry?.shipChoice, services.db);
-                        if (progress) {
-                            services.broadcast.sendPlayerUpdate(user.id, progress, services.presence);
-                            if (presenceEntry) {
-                                presenceEntry.level = progress.level;
-                                presenceEntry.maxHealth = progress.maxHealth;
-                                if (typeof progress.health === "number")
-                                    presenceEntry.health = progress.health;
-                            }
-                            if (progress.previousLevel != null && progress.level > progress.previousLevel) {
-                                try {
-                                    const nickname = presenceEntry?.nickname ?? "Игрок";
-                                    const chatEntry = {
-                                        id: `level-${Date.now()}-${user.id}`,
-                                        userId: user.id,
-                                        nickname: "Система",
-                                        text: `${nickname} достиг уровня ${progress.level}.`,
-                                        createdAt: Date.now(),
-                                    };
-                                    await services.chat.persistChatMessage(chatEntry, "global", "", services.db);
-                                    services.broadcast.broadcastChat(chatEntry, "global", "", services.presence);
-                                }
-                                catch {
-                                    // ignore
-                                }
-                            }
-                        }
-                    }
-                    catch (err) {
-                        console.error("Failed to award exp:", err);
-                    }
-                    // Отслеживаем убийство моба для квеста и турнира
-                    if (presenceEntry?.sectorId) {
-                        try {
-                            if (services.tournament)
-                                void services.tournament.recordMobKill(user.id, enemy.level);
-                            const questProgress = await services.quest.incrementKills(user.id, presenceEntry.sectorId);
-                            if (questProgress) {
-                                // Добавляем название сектора
-                                const sector = services.sectorService.sectors.get(presenceEntry.sectorId);
-                                const sectorName = sector ? services.sectorService.getSectorDisplayName(sector) : undefined;
-                                const questProgressWithName = { ...questProgress, sectorName };
-                                // Отправляем обновление прогресса квеста
-                                const sockets = services.presence.getSockets(user.id);
-                                if (sockets) {
-                                    const payload = JSON.stringify({
-                                        type: "quest_progress",
-                                        quest: questProgressWithName,
-                                    });
-                                    for (const s of sockets) {
-                                        if (s.readyState === 1) {
-                                            try {
-                                                s.send(payload);
-                                            }
-                                            catch {
-                                                // ignore
-                                            }
-                                        }
-                                    }
-                                }
-                                // Если квест выполнен успешно, выдаем награду
-                                // Проверяем, что квест относится к текущему сектору игрока
-                                if (questProgress.completedAt && questProgress.killsCompleted >= questProgress.killsRequired) {
-                                    if (questProgress.sectorId !== presenceEntry.sectorId) {
-                                        console.warn(`[MessageHandler] Quest sector mismatch: quest.sectorId=${questProgress.sectorId}, player.sectorId=${presenceEntry.sectorId}`);
-                                        // Не выдаем награду за квест из другого сектора, продолжаем обработку
-                                    }
-                                    else {
-                                        console.log(`[MessageHandler] Completing quest ${questProgress.id} for sector ${questProgress.sectorId}`);
-                                        if (services.tournament)
-                                            void services.tournament.recordQuestComplete(user.id);
-                                        const reward = await services.quest.completeQuest(questProgress.id, user.id, presenceEntry.sectorId, presenceEntry.shipChoice);
-                                        if (reward) {
-                                            // Получаем обновленный квест с completedAt для отправки клиенту
-                                            const completedQuest = await services.quest.getQuestById(questProgress.id);
-                                            // Выдаем опыт
-                                            if (reward.exp) {
-                                                const progress = await services.player.awardPlayerExp(user.id, reward.exp, presenceEntry.shipChoice, services.db);
-                                                if (progress) {
-                                                    services.broadcast.sendPlayerUpdate(user.id, progress, services.presence);
-                                                    if (presenceEntry) {
-                                                        presenceEntry.level = progress.level;
-                                                        presenceEntry.maxHealth = progress.maxHealth;
-                                                        if (typeof progress.health === "number")
-                                                            presenceEntry.health = progress.health;
-                                                    }
-                                                }
-                                            }
-                                            // Обновляем ресурсы (токены уже выданы в completeQuest)
-                                            const player = await services.db.Player.findOne({
-                                                where: { userId: user.id },
-                                                attributes: ["resources"],
-                                            });
-                                            if (player) {
-                                                services.broadcast.sendPlayerUpdate(user.id, { resources: player.resources }, services.presence);
-                                            }
-                                            // Отправляем обновленный quest_progress с completedAt клиенту
-                                            if (completedQuest) {
-                                                // Добавляем название сектора
-                                                const sector = services.sectorService.sectors.get(presenceEntry.sectorId || "");
-                                                const sectorName = sector ? services.sectorService.getSectorDisplayName(sector) : undefined;
-                                                const completedQuestWithName = { ...completedQuest, sectorName };
-                                                const sockets = services.presence.getSockets(user.id);
-                                                if (sockets) {
-                                                    const payload = JSON.stringify({
-                                                        type: "quest_progress",
-                                                        quest: completedQuestWithName,
-                                                    });
-                                                    for (const s of sockets) {
-                                                        if (s.readyState === 1) {
-                                                            try {
-                                                                s.send(payload);
-                                                            }
-                                                            catch {
-                                                                // ignore
-                                                            }
-                                                        }
-                                                    }
-                                                    // Отправляем полное обновление сектора (questInfo + activeQuests), чтобы клиент показал квест перечёркнутым и убрал из активных
-                                                    const allActiveQuestsAfter = await services.quest.getAllActiveQuests(user.id, presenceEntry.sectorId);
-                                                    const mobQuestInfoAfter = await services.quest.getQuestInfo(user.id, presenceEntry.sectorId, "mob_kills");
-                                                    const pvpQuestInfoAfter = await services.quest.getQuestInfo(user.id, presenceEntry.sectorId, "pvp_kills");
-                                                    const sectorPayload = JSON.stringify({
-                                                        type: "quest_progress",
-                                                        quest: null,
-                                                        sectorId: presenceEntry.sectorId,
-                                                        sectorName: sectorName ?? "",
-                                                        available: mobQuestInfoAfter.available || pvpQuestInfoAfter.available,
-                                                        completedAt: mobQuestInfoAfter.completedAt ?? pvpQuestInfoAfter.completedAt ?? null,
-                                                        timeUntilReset: mobQuestInfoAfter.timeUntilReset ?? pvpQuestInfoAfter.timeUntilReset ?? null,
-                                                        questInfo: {
-                                                            mob_kills: mobQuestInfoAfter,
-                                                            pvp_kills: pvpQuestInfoAfter,
-                                                        },
-                                                        activeQuests: allActiveQuestsAfter.map((q) => ({ ...q, sectorName })),
-                                                    });
-                                                    for (const s of sockets) {
-                                                        if (s.readyState === 1) {
-                                                            try {
-                                                                s.send(sectorPayload);
-                                                            }
-                                                            catch {
-                                                                // ignore
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
-                                        // Отправляем сообщение о завершении квеста
-                                        if (reward) {
-                                            try {
-                                                const nickname = presenceEntry?.nickname ?? "Игрок";
-                                                // Получаем название сектора
-                                                const sector = services.sectorService.sectors.get(presenceEntry.sectorId || "");
-                                                const sectorName = sector ? services.sectorService.getSectorDisplayName(sector) : "секторе";
-                                                const chatEntry = {
-                                                    id: `quest-${Date.now()}-${user.id}`,
-                                                    userId: user.id,
-                                                    nickname: "Система",
-                                                    text: `${nickname} выполнил ежедневный квест в ${sectorName}! Награда: +${reward.exp} опыта, +${reward.tokens} токенов.`,
-                                                    createdAt: Date.now(),
-                                                };
-                                                await services.chat.persistChatMessage(chatEntry, "global", "", services.db);
-                                                services.broadcast.broadcastChat(chatEntry, "global", "", services.presence);
-                                            }
-                                            catch {
-                                                // ignore
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            else {
-                                // Квест истёк по времени или был удалён - отправляем обновление клиенту
-                                const sector = services.sectorService.sectors.get(presenceEntry.sectorId);
-                                const sectorName = sector ? services.sectorService.getSectorDisplayName(sector) : undefined;
-                                const allActiveQuests = await services.quest.getAllActiveQuests(user.id, presenceEntry.sectorId);
-                                const mobQuestInfo = await services.quest.getQuestInfo(user.id, presenceEntry.sectorId, "mob_kills");
-                                const pvpQuestInfo = await services.quest.getQuestInfo(user.id, presenceEntry.sectorId, "pvp_kills");
-                                const sockets = services.presence.getSockets(user.id);
-                                if (sockets) {
-                                    // Отправляем активные квесты (если есть)
-                                    if (allActiveQuests.length > 0) {
-                                        for (const activeQuest of allActiveQuests) {
-                                            const questWithName = { ...activeQuest, sectorName };
-                                            const payload = JSON.stringify({
-                                                type: "quest_progress",
-                                                quest: questWithName,
-                                                sectorId: presenceEntry.sectorId,
-                                                sectorName: sectorName,
-                                            });
-                                            for (const s of sockets) {
-                                                if (s.readyState === 1) {
-                                                    try {
-                                                        s.send(payload);
-                                                    }
-                                                    catch {
-                                                        // ignore
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                    // Отправляем информацию о секторе
-                                    const payload = JSON.stringify({
-                                        type: "quest_progress",
-                                        quest: null,
-                                        sectorId: presenceEntry.sectorId,
-                                        sectorName: sectorName,
-                                        available: mobQuestInfo.available || pvpQuestInfo.available,
-                                        completedAt: mobQuestInfo.completedAt || pvpQuestInfo.completedAt,
-                                        timeUntilReset: mobQuestInfo.timeUntilReset || pvpQuestInfo.timeUntilReset,
-                                        questInfo: {
-                                            mob_kills: mobQuestInfo,
-                                            pvp_kills: pvpQuestInfo,
-                                        },
-                                        activeQuests: allActiveQuests.map((q) => ({ ...q, sectorName })),
-                                    });
-                                    for (const s of sockets) {
-                                        if (s.readyState === 1) {
-                                            try {
-                                                s.send(payload);
-                                            }
-                                            catch {
-                                                // ignore
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        catch (err) {
-                            console.error("Failed to update quest progress:", err);
-                        }
-                    }
-                }
-                setTimeout(() => {
-                    services.sectorService.spawnEnemyPublic(sector);
-                    services.broadcast.broadcastWorld(sector.id, services.sectorService, services.presence);
-                }, constants_2.ENEMY_RESPAWN_MS);
-            }
-            else {
-                services.broadcast.broadcastWorld(sector.id, services.sectorService, services.presence);
-            }
         }
     }
     handleAsteroidDestroy(user, message, services) {
@@ -1456,9 +1268,7 @@ class MessageHandlerService {
                 return;
             }
             // Создаем новый квест указанного типа
-            console.log(`[MessageHandler] handleStartQuest: userId=${user.id}, sectorId=${presenceEntry.sectorId}, questType=${questType}`);
             const questProgress = await services.quest.createQuest(user.id, presenceEntry.sectorId, questType);
-            console.log(`[MessageHandler] handleStartQuest: createQuest returned`, questProgress ? "quest created" : "null (already completed)");
             if (questProgress) {
                 // Добавляем название сектора
                 const questWithName = { ...questProgress, sectorName };
@@ -1556,17 +1366,12 @@ class MessageHandlerService {
             if (questType) {
                 whereClause.questType = questType;
             }
-            const directQuestCheck = await services.db.DailyQuest.findAll({
-                where: whereClause,
-            });
-            console.log(`[MessageHandler] Cancel quest request: userId=${user.id}, sectorId=${presenceEntry.sectorId}, questType=${questType}, foundActiveQuest=${!!questToCancel}, totalActiveQuests=${allActiveQuests.length}, directDbCheck=${directQuestCheck.length}`);
+            const directQuestCheck = await services.db.getDailyQuests(whereClause);
             // Если getAllActiveQuests не нашёл квест, но он есть в БД, возможно он истёк
             if (directQuestCheck.length > 0 && allActiveQuests.length === 0) {
-                console.log(`[MessageHandler] WARNING: Found ${directQuestCheck.length} quest(s) in DB but getAllActiveQuests returned 0. Checking expiration...`);
                 for (const q of directQuestCheck) {
                     const expiresAt = new Date(q.expiresAt).getTime();
                     const now = Date.now();
-                    console.log(`[MessageHandler] Quest ${q.id}: expiresAt=${new Date(expiresAt).toISOString()}, now=${new Date(now).toISOString()}, expired=${now >= expiresAt}`);
                 }
             }
             await services.quest.cancelQuest(user.id, presenceEntry.sectorId, questType);
@@ -1642,326 +1447,6 @@ class MessageHandlerService {
         }
         else {
             socket.close(1000);
-        }
-    }
-    // player_hit is large; implemented in next chunk
-    async handlePlayerHit(user, message, services) {
-        const targetUserId = Number(message.targetUserId);
-        if (!Number.isFinite(targetUserId) || targetUserId <= 0)
-            return;
-        const attacker = services.presence.getEntry(user.id);
-        const victim = services.presence.getEntry(targetUserId);
-        if (!attacker || !victim)
-            return;
-        if (attacker.isDead || victim.isDead)
-            return;
-        if (!attacker.sectorId || attacker.sectorId !== victim.sectorId)
-            return;
-        const sector = services.sectorService.sectors.get(attacker.sectorId);
-        if (sector?.world.safeZone) {
-            if (services.sectorService.isInsideSafeZone(sector.world.safeZone, attacker.x, attacker.y) ||
-                services.sectorService.isInsideSafeZone(sector.world.safeZone, victim.x, victim.y))
-                return;
-        }
-        const now = Date.now();
-        if (victim.invulnerableUntil && victim.invulnerableUntil > now)
-            return;
-        const requestedDamage = Math.max(0, Number(message.damage || 0));
-        const maxDamage = (0, utils_1.playerStatsForLevel)(attacker.level || 1, attacker.shipChoice).damage;
-        const continuousLaser = Boolean(message.continuousLaser);
-        const damageCap = continuousLaser ? maxDamage * 3 : maxDamage;
-        let damage = Math.min(requestedDamage || 0, damageCap);
-        if (attacker.furyExpiresAt && attacker.furyExpiresAt > now) {
-            damage = Math.round(damage * (attacker.furyDamageMult ?? constants_2.FURY_DAMAGE_MULT));
-        }
-        if (attacker.vengeanceTargetUserId === targetUserId && attacker.vengeanceExpiresAt && attacker.vengeanceExpiresAt > now) {
-            damage = Math.round(damage * constants_2.VENGEANCE_DAMAGE_MULT);
-        }
-        if (!damage)
-            return;
-        const victimRow = await services.db.Player.findOne({
-            where: { userId: targetUserId },
-            attributes: ["health", "exp", "resources", "monsterProgress"],
-        });
-        if (!victimRow)
-            return;
-        const storedHealth = Number(victimRow.health);
-        const currentHealth = Number.isFinite(storedHealth) ? storedHealth : Number(victim.health || 0);
-        const victimInFury = victim.furyExpiresAt && victim.furyExpiresAt > now;
-        const minHealth = victimInFury ? 1 : 0;
-        const nextHealth = Math.max(minHealth, currentHealth - damage);
-        let resources = victimRow.resources || { scrap: 0, tokens: 0 };
-        const tokens = Number(resources.tokens ?? 0) || 0;
-        let exp = Number(victimRow.exp ?? 0) || 0;
-        const progress = victimRow.monsterProgress || {};
-        const victimMonsterKey = (0, utils_1.normalizeMonsterChoice)(victim.shipChoice);
-        const storedProgress = (0, utils_1.getMonsterProgressEntry)(progress, victimMonsterKey) || {};
-        const nextProgress = {
-            ...progress,
-            [victimMonsterKey]: { ...storedProgress, exp, health: nextHealth },
-        };
-        let death = null;
-        const diedNow = currentHealth > 0 && nextHealth === 0;
-        if (diedNow) {
-            const sectorGrade = sector?.grade ?? 1;
-            const basePercent = (0, utils_1.randInt)(constants_2.DEATH_PENALTY_BASE_PERCENT_MIN, constants_2.DEATH_PENALTY_BASE_PERCENT_MAX);
-            const sectorPercent = constants_2.PVP_DEATH_PENALTY_PERCENT_BY_GRADE[sectorGrade] ?? constants_2.PVP_DEATH_PENALTY_PERCENT_BY_GRADE[1];
-            const penaltyPercent = Math.min(100, Math.floor((basePercent + sectorPercent) * constants_2.PVP_DEATH_PENALTY_EXTRA_MULT));
-            const percent = Math.max(0, Math.min(100, penaltyPercent)) / 100;
-            let lostTokens = Math.floor(tokens * percent);
-            let lostExp = Math.floor(exp * percent);
-            if (tokens > 0 && lostTokens === 0)
-                lostTokens = 1;
-            if (exp > 0 && lostExp === 0)
-                lostExp = 1;
-            resources = { ...resources, tokens: Math.max(0, tokens - lostTokens) };
-            exp = Math.max(0, exp - lostExp);
-            death = {
-                lostTokens,
-                lostExp,
-                expPercent: penaltyPercent,
-                tokenPercent: penaltyPercent,
-                killedBy: attacker.nickname ?? user.nickname ?? `Пилот ${user.id}`,
-                killedByUserId: user.id,
-            };
-            services.broadcast.broadcastToSector(attacker.sectorId, {
-                type: "sector_kill_flash",
-                killerName: attacker.nickname ?? user.nickname ?? `Пилот ${user.id}`,
-                victimName: victim.nickname ?? `Пилот ${targetUserId}`,
-            }, services.presence);
-            try {
-                const chatEntry = {
-                    id: `${Date.now()}-pvp-${user.id}-${targetUserId}`,
-                    userId: user.id,
-                    nickname: "Система",
-                    text: `${death.killedBy} убил ${victim.nickname ?? `Пилот ${targetUserId}`}.`,
-                    createdAt: Date.now(),
-                };
-                await services.chat.persistChatMessage(chatEntry, "global", "", services.db);
-                services.broadcast.broadcastChat(chatEntry, "global", "", services.presence);
-            }
-            catch {
-                // ignore
-            }
-            // Турнир: PvP убийство и месть
-            if (services.tournament) {
-                void services.tournament.recordPvpKill(user.id, victim?.level ?? 1);
-                if (attacker.vengeanceTargetUserId === targetUserId && attacker.vengeanceExpiresAt && attacker.vengeanceExpiresAt > now) {
-                    void services.tournament.recordRevengeKill(user.id);
-                }
-                if (death)
-                    void services.tournament.recordDeath(targetUserId, true);
-            }
-            // Отслеживаем убийство игрока для PvP квеста убийцы
-            if (attacker?.sectorId) {
-                try {
-                    const pvpQuestProgress = await services.quest.incrementPvpKills(user.id, attacker.sectorId);
-                    if (pvpQuestProgress) {
-                        // Добавляем название сектора
-                        const sector = services.sectorService.sectors.get(attacker.sectorId);
-                        const sectorName = sector ? services.sectorService.getSectorDisplayName(sector) : undefined;
-                        const pvpQuestProgressWithName = { ...pvpQuestProgress, sectorName };
-                        // Отправляем обновление прогресса PvP квеста
-                        const sockets = services.presence.getSockets(user.id);
-                        if (sockets) {
-                            const payload = JSON.stringify({
-                                type: "quest_progress",
-                                quest: pvpQuestProgressWithName,
-                            });
-                            for (const s of sockets) {
-                                if (s.readyState === 1) {
-                                    try {
-                                        s.send(payload);
-                                    }
-                                    catch {
-                                        // ignore
-                                    }
-                                }
-                            }
-                        }
-                        // Если PvP квест выполнен, выдаем награду и убираем флаг hasPvpQuest
-                        if (pvpQuestProgress.completedAt && pvpQuestProgress.killsCompleted >= pvpQuestProgress.killsRequired) {
-                            // Убираем флаг hasPvpQuest при завершении квеста
-                            if (attacker.hasPvpQuest) {
-                                attacker.hasPvpQuest = false;
-                                services.presence.setEntry(user.id, attacker);
-                                services.broadcast.broadcastPresence(attacker.sectorId, services.presence);
-                            }
-                            const reward = await services.quest.completeQuest(pvpQuestProgress.id, user.id, attacker.sectorId, attacker.shipChoice);
-                            if (reward) {
-                                // Выдаем опыт
-                                if (reward.exp) {
-                                    const progress = await services.player.awardPlayerExp(user.id, reward.exp, attacker.shipChoice, services.db);
-                                    if (progress) {
-                                        services.broadcast.sendPlayerUpdate(user.id, progress, services.presence);
-                                    }
-                                }
-                                // Обновляем ресурсы
-                                const player = await services.db.Player.findOne({
-                                    where: { userId: user.id },
-                                    attributes: ["resources"],
-                                });
-                                if (player) {
-                                    services.broadcast.sendPlayerUpdate(user.id, { resources: player.resources }, services.presence);
-                                }
-                                // Отправляем сообщение о завершении PvP квеста
-                                try {
-                                    const nickname = attacker?.nickname ?? "Игрок";
-                                    const sector = services.sectorService.sectors.get(attacker.sectorId || "");
-                                    const sectorName = sector ? services.sectorService.getSectorDisplayName(sector) : "секторе";
-                                    const chatEntry = {
-                                        id: `quest-pvp-${Date.now()}-${user.id}`,
-                                        userId: user.id,
-                                        nickname: "Система",
-                                        text: `${nickname} выполнил PvP квест в ${sectorName}! Награда: +${reward.exp} опыта, +${reward.tokens} токенов.`,
-                                        createdAt: Date.now(),
-                                    };
-                                    await services.chat.persistChatMessage(chatEntry, "global", "", services.db);
-                                    services.broadcast.broadcastChat(chatEntry, "global", "", services.presence);
-                                }
-                                catch {
-                                    // ignore
-                                }
-                            }
-                        }
-                    }
-                }
-                catch (err) {
-                    console.error("Failed to update PvP quest progress:", err);
-                }
-            }
-            // Проваливаем PvP квест убитого игрока (если он был в PvP квесте)
-            if (victim?.sectorId) {
-                try {
-                    await services.quest.failPvpQuest(targetUserId, victim.sectorId);
-                    // Убираем флаг hasPvpQuest при провале квеста
-                    if (victim.hasPvpQuest) {
-                        victim.hasPvpQuest = false;
-                        services.presence.setEntry(targetUserId, victim);
-                        services.broadcast.broadcastPresence(victim.sectorId, services.presence);
-                    }
-                    // Отправляем сообщение о провале квеста
-                    const sector = services.sectorService.sectors.get(victim.sectorId);
-                    const sectorName = sector ? services.sectorService.getSectorDisplayName(sector) : "секторе";
-                    const chatEntry = {
-                        id: `quest-pvp-failed-${Date.now()}-${targetUserId}`,
-                        userId: targetUserId,
-                        nickname: "Система",
-                        text: `${victim.nickname ?? `Пилот ${targetUserId}`}, PvP квест провален в ${sectorName}. Попробуйте еще раз!`,
-                        createdAt: Date.now(),
-                    };
-                    await services.chat.persistChatMessage(chatEntry, "global", "", services.db);
-                    services.broadcast.broadcastChat(chatEntry, "global", "", services.presence);
-                }
-                catch (err) {
-                    console.error("Failed to fail PvP quest:", err);
-                }
-            }
-            try {
-                if (lostTokens > 0) {
-                    const killerRow = await services.db.Player.findOne({
-                        where: { userId: user.id },
-                        attributes: ["resources"],
-                    });
-                    const rawKiller = killerRow?.resources;
-                    const killerResources = {
-                        scrap: Number(rawKiller?.scrap ?? 0) || 0,
-                        tokens: (Number(rawKiller?.tokens ?? 0) || 0) + lostTokens,
-                    };
-                    await services.db.Player.update({ resources: killerResources }, { where: { userId: user.id } });
-                    services.broadcast.sendPlayerUpdate(user.id, { resources: killerResources }, services.presence);
-                }
-                if (lostExp > 0) {
-                    const progress = await services.player.awardPlayerExp(user.id, lostExp, attacker.shipChoice, services.db);
-                    if (progress) {
-                        services.broadcast.sendPlayerUpdate(user.id, progress, services.presence);
-                        attacker.level = progress.level;
-                        attacker.maxHealth = progress.maxHealth;
-                        if (typeof progress.health === "number")
-                            attacker.health = progress.health;
-                        services.presence.setEntry(user.id, attacker);
-                        if (progress.previousLevel != null && progress.level > progress.previousLevel) {
-                            try {
-                                const chatEntry = {
-                                    id: `level-${Date.now()}-${user.id}-pvp`,
-                                    userId: user.id,
-                                    nickname: "Система",
-                                    text: `${attacker.nickname ?? "Игрок"} достиг уровня ${progress.level}.`,
-                                    createdAt: Date.now(),
-                                };
-                                await services.chat.persistChatMessage(chatEntry, "global", "", services.db);
-                                services.broadcast.broadcastChat(chatEntry, "global", "", services.presence);
-                            }
-                            catch {
-                                // ignore
-                            }
-                        }
-                    }
-                }
-            }
-            catch (err) {
-                console.error("Failed to award PvP rewards:", err);
-            }
-            victim.isDead = true;
-        }
-        try {
-            const updateResources = {
-                scrap: Number(resources.scrap ?? 0) || 0,
-                tokens: Number(resources.tokens ?? 0) || 0,
-            };
-            await services.db.Player.update({
-                health: nextHealth,
-                lastHealthAt: new Date(),
-                exp,
-                resources: updateResources,
-                monsterProgress: nextProgress,
-            }, { where: { userId: targetUserId } });
-        }
-        catch (err) {
-            console.error("Failed to persist PvP damage:", err);
-        }
-        victim.health = nextHealth;
-        victim.updatedAt = Date.now();
-        if (death) {
-            if (attacker.vengeanceTargetUserId === targetUserId) {
-                attacker.vengeanceTargetUserId = undefined;
-                attacker.vengeanceExpiresAt = undefined;
-                attacker.updatedAt = Date.now();
-                services.presence.setEntry(user.id, attacker);
-                services.broadcast.sendSelfUpdate(user.id, { vengeance: null }, services.presence);
-            }
-            if (victim.huntedByUserId === user.id) {
-                victim.huntedByUserId = undefined;
-                victim.huntedExpiresAt = undefined;
-                services.broadcast.sendSelfUpdate(targetUserId, { hunted: null }, services.presence);
-            }
-            else {
-                victim.huntedByUserId = user.id;
-                victim.huntedExpiresAt = Date.now() + constants_2.VENGEANCE_DURATION_MS;
-            }
-        }
-        services.presence.setEntry(targetUserId, victim);
-        services.broadcast.broadcastPresence(attacker.sectorId, services.presence);
-        services.broadcast.sendPlayerUpdate(targetUserId, { health: nextHealth, exp, resources }, services.presence);
-        services.broadcast.broadcastToSector(attacker.sectorId, {
-            type: "player_shot_result",
-            attackerUserId: user.id,
-            victimUserId: targetUserId,
-            attackerX: attacker.x,
-            attackerY: attacker.y,
-        }, services.presence);
-        if (death) {
-            services.broadcast.sendDeathUpdate(targetUserId, death, services.presence);
-            if (victim.huntedByUserId != null && victim.huntedExpiresAt != null) {
-                const huntedPayload = {
-                    hunted: {
-                        hunterUserId: victim.huntedByUserId,
-                        hunterNickname: attacker.nickname ?? user.nickname ?? `Пилот ${user.id}`,
-                        expiresAt: victim.huntedExpiresAt,
-                    },
-                };
-                services.broadcast.sendSelfUpdate(targetUserId, huntedPayload, services.presence);
-            }
         }
     }
 }

@@ -24,10 +24,7 @@ function sendSelfUpdateToPresence(presence, userId, payload) {
 }
 async function persistHealthForTick(db, userId, next, shipChoice) {
     try {
-        const player = await db.Player.findOne({
-            where: { userId },
-            attributes: ["monsterProgress"],
-        });
+        const player = await db.getPlayerByUserId(userId);
         const progress = player?.monsterProgress || {};
         const key = (0, utils_2.normalizeMonsterChoice)(shipChoice);
         const stored = (0, utils_2.getMonsterProgressEntry)(progress, key) || {};
@@ -35,11 +32,11 @@ async function persistHealthForTick(db, userId, next, shipChoice) {
             ...progress,
             [key]: { ...stored, health: next },
         };
-        await db.Player.update({
+        await db.updatePlayer(userId, {
             health: next,
             lastHealthAt: new Date(),
             monsterProgress: nextProgress,
-        }, { where: { userId } });
+        });
     }
     catch {
         // ignore
@@ -63,13 +60,10 @@ function runWorldTick(services, state) {
             if (state.lastQuestResetDate !== currentDateString) {
                 const currentHour = mskDate.getUTCHours();
                 const currentMinute = mskDate.getUTCMinutes();
-                console.log(`WorldTick: Quest reset check: lastQuestResetDate=${state.lastQuestResetDate}, currentDateString=${currentDateString}, currentHour=${currentHour}, currentMinute=${currentMinute}`);
                 // Сбрасываем только если прошла полночь (00:00-00:59 по Москве)
                 if (currentHour === 0 && currentMinute < 60) {
-                    console.log(`WorldTick: Quest reset triggered!`);
                     void quest.resetExpiredQuests();
                     state.lastQuestResetDate = currentDateString;
-                    console.log(`WorldTick: Quest reset triggered at ${currentDateString} 00:00 Moscow time`);
                 }
             }
         }

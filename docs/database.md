@@ -54,6 +54,7 @@ Access layer: `DbService` (`getPlayerByUserId`, `createPlayer`, `updatePlayer`, 
 | `009` / `011` | daily_quests + types |
 | `013`–`014` | tournaments / ratings |
 | `015` | mutations |
+| `025` | players.playstyle JSONB (keeper evolution skill-use counters) |
 | `016_add_daily_quests_timestamps.sql` | `created_at` / `updated_at` for Sequelize timestamps |
 | `024_remove_legacy_sector_ids.sql` | drop legacy L1…L5; remap refs to L*-01 |
 

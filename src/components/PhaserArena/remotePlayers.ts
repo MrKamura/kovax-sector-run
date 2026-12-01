@@ -8,6 +8,11 @@ import {
   getShipSpeedMultiplier,
   getSkinRotationOffset,
 } from "./playerHelpers";
+import type { KeeperAppearance } from "../../../server/game/shared/keeperAppearance";
+import {
+  applyKeeperAppearanceToSprite,
+  syncAuraPosition,
+} from "./keeperAppearanceVisuals";
 
 export type RemoteSnapshotEntry = {
   x: number;
@@ -55,6 +60,7 @@ export type UpsertRemotePlayerEntry = {
   huntedExpiresAt?: number;
   isHunted?: boolean;
   hasPvpQuest?: boolean;
+  appearance?: KeeperAppearance | null;
 };
 
 export type RemotePlayerEntry = {
@@ -79,6 +85,7 @@ export interface UpsertRemotePlayerContext {
   physics: Phaser.Physics.Arcade.ArcadePhysics;
   otherPlayersGroup: Phaser.Physics.Arcade.Group | undefined;
   otherPlayers: Map<number, RemotePlayerEntry>;
+  scene: Phaser.Scene;
   formatPilotName(nickname: string | null | undefined, level?: number): string;
   updateRemoteHealthBar(
     bar: Phaser.GameObjects.Graphics,
@@ -205,15 +212,16 @@ export function upsertRemotePlayer(
       huntedExpiresAt: entry.huntedExpiresAt,
     });
     sprite.setData("shipChoice", entry.shipChoice ?? null);
+    applyKeeperAppearanceToSprite(context.scene, sprite, entry.shipChoice, entry.appearance);
     context.updateRemoteHealthBar(healthBar, sprite, entry.health, entry.maxHealth);
   } else {
     existing.nameText.setText(context.formatPilotName(entry.nickname, entry.level));
     existing.huntedExpiresAt = entry.huntedExpiresAt;
     // Обновляем цвет ника на основе PvP квеста или hunted статуса
-    const isHunted =
+    const isHuntedNow =
       entry.isHunted === true ||
       (typeof entry.huntedExpiresAt === "number" && entry.huntedExpiresAt > Date.now());
-    const updatedNameColor = (isHunted || entry.hasPvpQuest === true) ? "#e74c3c" : "#b9c4d6";
+    const updatedNameColor = (isHuntedNow || entry.hasPvpQuest === true) ? "#e74c3c" : "#b9c4d6";
     existing.nameText.setColor(updatedNameColor);
     const expectedTexture = getShipTexture(entry.shipChoice);
     if (existing.sprite.texture.key !== expectedTexture) {
@@ -222,6 +230,12 @@ export function upsertRemotePlayer(
     }
     existing.sprite.setData("shipChoice", entry.shipChoice ?? null);
     existing.sprite.setData("aimRotation", entry.rotation);
+    applyKeeperAppearanceToSprite(
+      context.scene,
+      existing.sprite,
+      entry.shipChoice,
+      entry.appearance
+    );
   }
 }
 
@@ -262,6 +276,7 @@ export function interpolateRemotePlayers(
       invulnerableUntil = snapshotB.invulnerableUntil ?? invulnerableUntil;
     }
     remote.sprite.setPosition(x, y);
+    syncAuraPosition(remote.sprite);
     const zone = context.lastWorldSafeZone;
     const zoneActive = zone && (zone.expiresAt ?? 0) > Date.now();
     const remoteInSafeZone =

@@ -850,6 +850,13 @@
   border: 1px solid rgba(44, 54, 68, 0.7);
 }
 
+.menuHint {
+  margin: 0 0 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #8a9bab;
+}
+
 .menuLabel {
   font-size: 13px;
   color: #c3c9d6;
@@ -2378,6 +2385,26 @@
   border: 1px solid #2c3644;
   border-radius: 10px;
   padding: 12px;
+}
+
+.mutationSkillCardHighlight {
+  border-color: #f5c76b;
+  box-shadow: 0 0 0 1px rgba(245, 199, 107, 0.35),
+    0 0 16px rgba(245, 199, 107, 0.18);
+  background: rgba(245, 199, 107, 0.08);
+  animation: mutationHighlightPulse 1.6s ease-in-out infinite;
+}
+
+@keyframes mutationHighlightPulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 1px rgba(245, 199, 107, 0.35),
+      0 0 12px rgba(245, 199, 107, 0.12);
+  }
+  50% {
+    box-shadow: 0 0 0 1px rgba(245, 199, 107, 0.55),
+      0 0 20px rgba(245, 199, 107, 0.28);
+  }
 }
 
 .mutationSkillHeader {

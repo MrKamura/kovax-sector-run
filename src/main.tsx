@@ -1,16 +1,7 @@
 import { createRoot } from "react-dom/client";
-import { AppConfig, getEntryPoint, isUsingNative } from "./config";
 import "./globals.css";
 
-// Если используется нативный JS, не запускать React
-if (isUsingNative()) {
-  console.log('Native JS mode enabled - React not loaded');
-  // Здесь можно добавить импорт native entry point
-  // import('./main-native').then(({ startNativeApp }) => startNativeApp());
-  // Но для постепенной миграции лучше оставить React как fallback
-}
-
-// Загрузить App компонент
+// Канонический UI — React. Native-ветка (nativeX / src/native/) заморожена, см. docs/MIGRATION.md
 import App from "./App";
 
 // Создать React root

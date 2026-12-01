@@ -1,4 +1,8 @@
 /**
+ * ⚠️ QUARANTINE (мёртвая native-ветка, заморожена).
+ * Миграция React → Native остановлена; файл никем не импортируется.
+ * Live UI = React (`index.html` → `src/main.tsx`). Подробности: docs/MIGRATION.md
+ *
  * Модуль постепенной миграции React → Native JS
  * Этот файл содержит логику для параллельной работы React и Native компонентов
  */

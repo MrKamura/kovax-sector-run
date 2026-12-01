@@ -78,6 +78,15 @@ export interface Player {
     skillLevels: Record<string, number>;
     upgradeInProgress: { skillId: string; endsAt: number } | null;
   };
+  /** Phase 3 keeper evolution skill-use counters. */
+  playstyle?: {
+    healUses?: number;
+    shieldUses?: number;
+    furyUses?: number;
+    warpUses?: number;
+    gravityUses?: number;
+    hasteUses?: number;
+  };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -400,6 +409,7 @@ export class DbService {
     if (updates.skills !== undefined) set(`skills`, updates.skills, true);
     if (updates.monsterProgress !== undefined) set(`"monsterProgress"`, updates.monsterProgress, true);
     if (updates.mutations !== undefined) set(`mutations`, updates.mutations, true);
+    if (updates.playstyle !== undefined) set(`playstyle`, updates.playstyle, true);
 
     if (fields.length === 0) return;
 

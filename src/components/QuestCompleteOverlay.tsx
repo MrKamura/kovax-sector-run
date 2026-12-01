@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import styles from "../page.module.css";
+import styles from "@/page.module.css";
 
 interface QuestCompleteOverlayProps {
   rewardExp: number;

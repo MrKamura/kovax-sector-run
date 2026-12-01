@@ -51,8 +51,10 @@ export function useIntroStory(
   }, [showIntroStory, introStoryChars]);
 
   const dismiss = () => {
-    setShowKeeperSelectionAfterIntro(!hadShipWhenIntroShown.current);
+    // Phase 2: no forced ship select — base keeper is assigned server-side.
+    setShowKeeperSelectionAfterIntro(false);
     setIntroStoryDismissed(true);
+    void hadShipWhenIntroShown;
   };
   const skipToEnd = () => {
     setIntroStoryChars(INTRO_STORY_TEXT.length);

@@ -313,6 +313,23 @@ export const socketMessageSchema = z.discriminatedUnion("type", [
       expired: z.boolean().optional(),
     })).optional(), // Массив активных квестов для атомарного обновления
   }),
+  z.object({
+    type: z.literal("travel_lower_grade_result"),
+    ok: z.boolean(),
+    error: z.string().optional(),
+    targetSectorId: z.string().optional(),
+    targetSectorName: z.string().optional(),
+  }),
+  z.object({
+    type: z.literal("tournament_leaderboard"),
+    category: z.string(),
+    list: z.array(z.object({
+      rank: z.number(),
+      userId: z.number(),
+      nickname: z.string().nullable(),
+      value: z.number(),
+    })).optional(),
+  }),
 ]);
 
 export type SocketMessage = z.infer<typeof socketMessageSchema>;
@@ -388,6 +405,25 @@ export const outgoingMessageSchema = z.discriminatedUnion("type", [
   z.object({ 
     type: z.literal("cancel_quest"),
     questType: z.enum(["mob_kills", "pvp_kills"]).optional(), // Тип квеста для отмены
+  }),
+  z.object({
+    type: z.literal("respawn_vengeance"),
+    killedByUserId: z.number(),
+  }),
+  z.object({
+    type: z.literal("tutorial_complete"),
+    durationMs: z.number().optional(),
+  }),
+  z.object({
+    type: z.literal("chat_message"),
+    text: z.string(),
+    scope: z.enum(["sector", "global", "private"]).optional(),
+    targetUserId: z.number().optional(),
+  }),
+  z.object({
+    type: z.literal("tournament_leaderboard"),
+    category: z.string(),
+    limit: z.number().optional(),
   }),
 ]);
 export type OutgoingMessageSchema = z.infer<typeof outgoingMessageSchema>;
