@@ -55,6 +55,30 @@ import {
   type InterpolateRemotePlayersContext,
 } from "./PhaserArena/remotePlayers";
 import { parseSocketMessage } from "./PhaserArena/socketSchemas";
+import {
+  handlePresenceMessage,
+  handleWorldMessage,
+  handleSelfMessage,
+  handleDeathMessage,
+  handlePlayerUpdateMessage,
+  handleQuestProgressMessage,
+  handleTeleportCompleteMessage,
+  handleExitReadyMessage,
+  handleSectorKillFlashMessage,
+  handlePlayerShotResultMessage,
+  type SelfPayloadContext,
+  type DeathPayloadContext,
+  type PlayerUpdatePayloadContext,
+  type QuestProgressPayloadContext,
+  type TeleportCompletePayloadContext,
+  type ExitReadyPayloadContext,
+  type SectorKillFlashPayloadContext,
+  type PlayerShotResultPayloadContext,
+} from "./PhaserArena/socketDispatch";
+import {
+  handleInputMovement,
+  type InputMovementContext,
+} from "./PhaserArena/inputMovement";
 import { getContinuousBeamParams, getAccelerationParams, getFuryParams, getGravityPitParams } from "../../server/game/shared/mutation";
 import { computeKeeperAppearance } from "../../server/game/shared/keeperAppearance";
 import {
@@ -878,8 +902,8 @@ const createSpaceArenaScene = (
               // Устанавливаем сокет в глобальную переменную сразу
               (window as any).kovaxGlobalSocket = ws;
               
-              // Также используем динамический импорт для совместимости
-              import("@/components/QuestButton")
+              // Используем динамический импорт для установки глобального сокета
+              import("@/lib/globalSocket")
                 .then((module) => {
                   module.setGlobalSocket(ws as WebSocket);
                 })
@@ -906,6 +930,7 @@ const createSpaceArenaScene = (
     }
 
     private handleSocketMessage(payload: Record<string, unknown>) {
+      // Delegate all socket message handling to socketDispatch
       const msg = parseSocketMessage(payload, (err) => {
         if (
           typeof process !== "undefined" &&
@@ -918,413 +943,66 @@ const createSpaceArenaScene = (
 
       switch (msg.type) {
         case "presence":
-          handlePresencePayloadFromModule(
+          handlePresenceMessage(
             this as unknown as PresencePayloadContext,
-            msg.players,
-            msg.serverTime
+            payload
           );
           break;
         case "world":
-          handleWorldPayloadFromModule(
+          handleWorldMessage(
             this as unknown as WorldPayloadContext,
-            msg.world,
-            msg.serverTime
+            payload
           );
           break;
-        case "self": {
-          this.invulnerableUntil = Number(msg.invulnerableUntil ?? 0);
-          if (msg.vengeance !== undefined) {
-            gameStore.getState().setVengeance(msg.vengeance);
-          }
-          if (msg.hunted !== undefined) {
-            gameStore.getState().setHunted(msg.hunted);
-          }
-          const posX = msg.posX;
-          const posY = msg.posY;
-          if (posX != null && posY != null && this.player) {
-            this.player.setPosition(posX, posY);
-            this.appliedServerPosition = true;
-            gameStore.getState().applyPlayerUpdate({ posX, posY });
-          }
+        case "self":
+          handleSelfMessage(
+            this as unknown as SelfPayloadContext,
+            payload
+          );
           break;
-        }
         case "death":
-          gameStore.getState().setDeathInfo(msg.death);
+          handleDeathMessage(
+            this as unknown as DeathPayloadContext,
+            payload
+          );
           break;
         case "player_update": {
-          const player = msg.player;
-          if (player.lastPositionAt) {
-            this.appliedServerPosition = false;
-          }
-          if (typeof player.health === "number") {
-            this.health = player.health;
-          }
-          if (typeof player.maxHealth === "number") {
-            this.maxHealth = player.maxHealth;
-          }
-          gameStore.getState().applyPlayerUpdate(player);
-          const celebration = gameStore.getState().levelUpCelebration;
-          if (celebration) {
-            this.triggerLevelUpEffects(celebration);
-          }
-          break;
-        }
-        case "teleport_complete": {
-          const x = msg.x ?? NaN;
-          const y = msg.y ?? NaN;
-          if (this.player && Number.isFinite(x) && Number.isFinite(y)) {
-            const oldX = this.player.x;
-            const oldY = this.player.y;
-            gameStore.getState().setActiveSkillEffect(null);
-            this.playTeleportOutEffect(oldX, oldY);
-            this.player.x = x;
-            this.player.y = y;
-            this.playTeleportInEffect(x, y);
-          }
-          break;
-        }
-        case "exit_ready": {
-          const store = gameStore.getState();
-          store.clearExitCountdown();
-          this.clearPresence();
-          if (store.exitThenLogout) {
-            store.setExitThenLogout(false);
-            void store.logout();
-          }
-          break;
-        }
-        case "sector_kill_flash": {
-          const killerName = String(msg.killerName ?? "").trim() || "Пилот";
-          const victimName = String(msg.victimName ?? "").trim() || "Пилот";
-          gameStore
-            .getState()
-            .setSectorKillFlash({ killerName, victimName });
-          this.time.delayedCall(2000, () => {
-            gameStore.getState().setSectorKillFlash(null);
-          });
-          break;
-        }
-        case "player_shot_result": {
-          const myUserId = gameStore.getState().user?.id ?? null;
-          const victimUserId = msg.victimUserId ?? NaN;
-          const attackerUserId = msg.attackerUserId ?? NaN;
-          const attackerX = msg.attackerX ?? NaN;
-          const attackerY = msg.attackerY ?? NaN;
-          if (
-            myUserId != null &&
-            victimUserId === myUserId &&
-            Number.isFinite(attackerUserId) &&
-            Number.isFinite(attackerX) &&
-            Number.isFinite(attackerY)
-          ) {
-            this.lastCorrectiveShotByAttacker.set(attackerUserId, Date.now());
-            const wrongLaser =
-              this.lastRemoteLaserByShooter.get(attackerUserId);
-            if (
-              wrongLaser &&
-              Date.now() - wrongLaser.at < 800 &&
-              wrongLaser.laser.active
-            ) {
-              wrongLaser.laser.destroy();
-            }
-            this.lastRemoteLaserByShooter.delete(attackerUserId);
-            this.spawnCorrectiveLaser(attackerX, attackerY, attackerUserId);
-          }
-          break;
-        }
-        case "quest_progress": {
-          console.log(
-            "[Socket] quest_progress received:",
-            msg.quest,
-            msg.error,
-            msg.available,
-            msg.sectorId
+          handlePlayerUpdateMessage(
+            this as unknown as PlayerUpdatePayloadContext,
+            payload
           );
-          const quest = msg.quest;
-
-          // Уведомление о завершении квеста (активные квесты с completedAt мы не добавляем в список, поэтому показываем здесь)
-          if (quest && quest.completedAt != null && quest.completedAt !== 0) {
-            const exp = typeof quest.rewardExp === "number" ? quest.rewardExp : 0;
-            const tokens = typeof quest.rewardTokens === "number" ? quest.rewardTokens : 0;
-            gameStore.getState().setQuestCompleteReward({ exp, tokens });
-          }
-
-          // Если есть информация о секторе (даже когда quest: null), сохраняем её только для текущего сектора
-          const currentSectorId = gameStore.getState().currentSectorId;
-          const isForCurrentSector = currentSectorId === null || currentSectorId === msg.sectorId;
-          if (msg.sectorId && msg.sectorName !== undefined && isForCurrentSector) {
-            // available должен быть true если квест не выполнен (completedAt === null)
-            // или если явно указано available: true
-            const sectorAvailable =
-              msg.available !== undefined
-                ? msg.available
-                : msg.completedAt === null
-                ? true
-                : false;
-
-            const sectorQuestInfo: {
-              sectorId: string;
-              sectorName: string;
-              available: boolean;
-              completedAt: number | null;
-              timeUntilReset: number | null;
-              questInfo?: {
-                mob_kills?: {
-                  available: boolean;
-                  completedAt: number | null;
-                  timeUntilReset: number | null;
-                };
-                pvp_kills?: {
-                  available: boolean;
-                  completedAt: number | null;
-                  timeUntilReset: number | null;
-                };
-              };
-            } = {
-              sectorId: msg.sectorId,
-              sectorName: msg.sectorName,
-              available: sectorAvailable,
-              completedAt: msg.completedAt ?? null,
-              timeUntilReset: msg.timeUntilReset ?? null,
-            };
-            
-            // Если есть информация о каждом типе квеста, сохраняем её
-            if ("questInfo" in msg && msg.questInfo && typeof msg.questInfo === "object") {
-              sectorQuestInfo.questInfo = msg.questInfo as {
-                mob_kills?: {
-                  available: boolean;
-                  completedAt: number | null;
-                  timeUntilReset: number | null;
-                };
-                pvp_kills?: {
-                  available: boolean;
-                  completedAt: number | null;
-                  timeUntilReset: number | null;
-                };
-              };
-            } else {
-              // Не перезаписываем questInfo пустым: сохраняем предыдущее состояние для этого сектора,
-              // чтобы выполненный квест оставался перечёркнутым (completedAt не терялся)
-              const prev = gameStore.getState().currentSectorQuestInfo;
-              if (prev?.sectorId === msg.sectorId && prev.questInfo) {
-                sectorQuestInfo.questInfo = prev.questInfo;
-              }
-            }
-            console.log(
-              "[Socket] Setting currentSectorQuestInfo:",
-              sectorQuestInfo,
-              "from msg:",
-              {
-                available: msg.available,
-                completedAt: msg.completedAt,
-              }
-            );
-            gameStore.getState().setCurrentSectorQuestInfo(sectorQuestInfo);
-          } else if (!isForCurrentSector && msg.sectorId) {
-            // Игнорируем quest_progress для другого сектора (чтобы в жёлтом не показывать «выполнено» из зелёного)
-            console.log("[Socket] Ignoring quest_progress for other sector:", msg.sectorId, "current:", currentSectorId);
-          } else {
-            // Если нет информации о секторе, но есть quest, используем его sectorId (только для текущего сектора)
-            // Сохраняем prev.questInfo, чтобы выполненный mob-квест не сбрасывался при взятии PvP-квеста
-            if (quest && quest.sectorId && quest.sectorName && (currentSectorId === null || currentSectorId === quest.sectorId)) {
-              const prev = gameStore.getState().currentSectorQuestInfo;
-              const sectorQuestInfo: {
-                sectorId: string;
-                sectorName: string;
-                available: boolean;
-                completedAt: number | null;
-                timeUntilReset: number | null;
-                questInfo?: {
-                  mob_kills?: { available: boolean; completedAt: number | null; timeUntilReset: number | null };
-                  pvp_kills?: { available: boolean; completedAt: number | null; timeUntilReset: number | null };
-                };
-              } = {
-                sectorId: quest.sectorId,
-                sectorName: quest.sectorName,
-                available: true,
-                completedAt: quest.completedAt ?? null,
-                timeUntilReset: quest.completedAt
-                  ? (() => {
-                      const now = new Date();
-                      const tomorrowStart = new Date(
-                        now.getFullYear(),
-                        now.getMonth(),
-                        now.getDate() + 1
-                      );
-                      return Math.max(0, tomorrowStart.getTime() - Date.now());
-                    })()
-                  : null,
-              };
-              if (prev?.sectorId === quest.sectorId && prev.questInfo) {
-                sectorQuestInfo.questInfo = prev.questInfo;
-              }
-              console.log(
-                "[Socket] Setting currentSectorQuestInfo from quest:",
-                sectorQuestInfo
-              );
-              gameStore
-                .getState()
-                .setCurrentSectorQuestInfo(sectorQuestInfo);
-            }
-          }
-
-          // available = можно взять новый квест (не путать с «есть активный»)
-          let questAvailableValue: boolean;
-          if (msg.error) {
-            console.warn("[Socket] Quest error:", msg.error);
-            questAvailableValue = false;
-          } else if (msg.available !== undefined) {
-            questAvailableValue = msg.available;
-          } else {
-            questAvailableValue = false;
-          }
-
-          // Если есть информация о секторе, используем её available значение
-          if (msg.sectorId && msg.sectorName !== undefined) {
-            // Используем available из sectorInfo, если оно определено, иначе используем вычисленное значение
-            const sectorAvailable =
-              msg.available !== undefined ? msg.available : questAvailableValue;
-            console.log(
-              "[Socket] Setting questAvailable from sector info:",
-              sectorAvailable
-            );
-            gameStore.getState().setQuestAvailable(sectorAvailable);
-          } else {
-            console.log(
-              "[Socket] Setting questAvailable:",
-              questAvailableValue
-            );
-            gameStore.getState().setQuestAvailable(questAvailableValue);
-          }
-
-          // Если есть активный квест (и он не завершён), добавляем его в список активных квестов
-          // Завершённые квесты приходят отдельно; следом сервер шлёт quest: null + questInfo + activeQuests
-          if (quest && (quest.completedAt == null || quest.completedAt === 0)) {
-            // Проверяем соответствие сектора
-            if (msg.sectorId && quest.sectorId !== msg.sectorId) {
-              console.log(
-                "[Socket] Quest sector mismatch, ignoring quest:",
-                quest.sectorId,
-                "!=",
-                msg.sectorId
-              );
-            } else {
-              console.log("[Socket] Adding quest to activeQuests:", {
-                id: quest.id,
-                sectorId: quest.sectorId,
-                questType: quest.questType,
-                killsCompleted: quest.killsCompleted,
-                killsRequired: quest.killsRequired,
-              });
-
-              // Нормализуем объект квеста, убеждаемся что все поля имеют правильный тип
-              const normalizedQuest = {
-                ...quest,
-                failedAt: quest.failedAt ?? null, // Преобразуем undefined в null
-                completedAt: quest.completedAt ?? null, // На всякий случай
-                sectorName: quest.sectorName ?? "", // Добавляем дефолтное значение если нужно
-              };
-
-              // Добавляем квест в список активных квестов
-              const currentQuests = gameStore.getState().activeQuests;
-              const existingIndex = currentQuests.findIndex(
-                (q) => q && q.id === normalizedQuest.id
-              );
-
-              if (existingIndex >= 0) {
-                // Обновляем существующий квест
-                const updatedQuests = [...currentQuests];
-                updatedQuests[existingIndex] = normalizedQuest;
-                gameStore.getState().setActiveQuests(updatedQuests);
-              } else {
-                // Добавляем новый квест
-                gameStore
-                  .getState()
-                  .setActiveQuests([...currentQuests, normalizedQuest]);
-              }
-
-              // Для обратной совместимости сохраняем первый квест в dailyQuest
-              const allQuests = gameStore.getState().activeQuests;
-              gameStore
-                .getState()
-                .setDailyQuest(allQuests.length > 0 ? allQuests[0] : null);
-            }
-          } else {
-            // quest: null — обновление состояния сектора (например, после отмены квеста)
-            const currentQuests = gameStore.getState().activeQuests;
-            console.log("[Socket] quest_progress with quest=null, msg:", {
-              sectorId: msg.sectorId,
-              hasQuestInfo: "questInfo" in msg,
-              hasActiveQuests: "activeQuests" in msg,
-              activeQuestsLength: Array.isArray((msg as { activeQuests?: unknown }).activeQuests) 
-                ? (msg as { activeQuests: unknown[] }).activeQuests.length 
-                : 0,
-              currentQuestsLength: currentQuests.length,
-            });
-            if (msg.sectorId) {
-              // Если есть questInfo и массив activeQuests — атомарно подменяем квесты этого сектора
-              if (
-                msg.questInfo &&
-                typeof msg.questInfo === "object" &&
-                msg.activeQuests &&
-                Array.isArray(msg.activeQuests)
-              ) {
-                const normalized = msg.activeQuests.map((q) => ({
-                  id: q.id,
-                  sectorId: q.sectorId,
-                  sectorName: q.sectorName ?? "",
-                  questType: q.questType,
-                  killsRequired: q.killsRequired,
-                  killsCompleted: q.killsCompleted,
-                  timeLimitMinutes: q.timeLimitMinutes,
-                  startedAt: q.startedAt,
-                  expiresAt: q.expiresAt,
-                  completedAt: q.completedAt ?? null,
-                  failedAt: q.failedAt ?? null,
-                  rewardExp: q.rewardExp,
-                  rewardTokens: q.rewardTokens,
-                  timeRemaining: q.timeRemaining,
-                }));
-                const otherSectorQuests = currentQuests.filter(
-                  (q) => !q || q.sectorId !== msg.sectorId
-                );
-                const newQuests = [...otherSectorQuests, ...normalized];
-                gameStore.getState().setActiveQuests(newQuests);
-                gameStore
-                  .getState()
-                  .setDailyQuest(newQuests.length > 0 ? newQuests[0] : null);
-              } else if ("questInfo" in msg && msg.questInfo && typeof msg.questInfo === "object") {
-                // Только questInfo без activeQuests — убираем все квесты этого сектора
-                const filteredQuests = currentQuests.filter(
-                  (q) => !q || q.sectorId !== msg.sectorId
-                );
-                gameStore.getState().setActiveQuests(filteredQuests);
-                gameStore
-                  .getState()
-                  .setDailyQuest(
-                    filteredQuests.length > 0 ? filteredQuests[0] : null
-                  );
-              } else {
-                const filteredQuests = currentQuests.filter(
-                  (q) => q && q.sectorId === msg.sectorId
-                );
-                gameStore.getState().setActiveQuests(filteredQuests);
-                gameStore
-                  .getState()
-                  .setDailyQuest(
-                    filteredQuests.length > 0 ? filteredQuests[0] : null
-                  );
-              }
-            } else {
-              gameStore.getState().setActiveQuests([]);
-              gameStore.getState().setDailyQuest(null);
-            }
-          }
-
-          const updatedQuest = gameStore.getState().dailyQuest;
-          console.log("[Socket] dailyQuest after set:", updatedQuest);
           break;
         }
+        case "teleport_complete":
+          handleTeleportCompleteMessage(
+            this as unknown as TeleportCompletePayloadContext,
+            payload
+          );
+          break;
+        case "exit_ready":
+          handleExitReadyMessage(
+            this as unknown as ExitReadyPayloadContext,
+            payload
+          );
+          break;
+        case "sector_kill_flash":
+          handleSectorKillFlashMessage(
+            this as unknown as SectorKillFlashPayloadContext,
+            payload
+          );
+          break;
+        case "player_shot_result":
+          handlePlayerShotResultMessage(
+            this as unknown as PlayerShotResultPayloadContext,
+            payload
+          );
+          break;
+        case "quest_progress":
+          handleQuestProgressMessage(
+            this as unknown as QuestProgressPayloadContext,
+            payload
+          );
+          break;
       }
     }
 
@@ -2097,182 +1775,44 @@ const createSpaceArenaScene = (
         }
       }
 
-      const left = this.cursors?.left.isDown || this.wasd?.left.isDown;
-      const right = this.cursors?.right.isDown || this.wasd?.right.isDown;
-      const up = this.cursors?.up.isDown || this.wasd?.up.isDown;
-      const down = this.cursors?.down.isDown || this.wasd?.down.isDown;
-
-      const joystickActive =
-        this.mobileState.enabled &&
-        (Math.abs(this.mobileState.joystickX) > 0.12 ||
-          Math.abs(this.mobileState.joystickY) > 0.12);
-
-      const movementSpeedActive =
-        gameStore.getState().activeSkillEffect?.skillId ===
-          "movement_speed_5s" &&
-        (gameStore.getState().activeSkillEffect?.expiresAt ?? 0) >
-          Date.now();
-      const accelerationLevel = movementSpeedActive
-        ? Math.max(1, gameStore.getState().player?.mutations?.skillLevels?.movement_speed_5s ?? 1)
-        : 0;
-      const movementSpeedBoost = movementSpeedActive
-        ? getAccelerationParams(accelerationLevel).speedMultiplier
-        : 1;
-      const myUserId = gameStore.getState().user?.id ?? null;
-      const inGravityPit = this.isInsideAnyGravityPitExcludingOwner(
-        this.lastWorldGravityPits,
-        this.player.x,
-        this.player.y,
-        myUserId != null ? String(myUserId) : null
-      );
-      const gravityPitFactor = inGravityPit ? 0.35 : 1;
-      const healthRatio = this.maxHealth > 0 ? this.health / this.maxHealth : 1;
-      const inLowHealth =
-        this.health > 0 && healthRatio < SpaceArenaScene.LOW_HEALTH_THRESHOLD;
-      const lowHealthSpeedBoost = inLowHealth
-        ? SpaceArenaScene.LOW_HEALTH_SPEED_BOOST
-        : 1;
-
-      if (this.healthBar) {
-        if (inLowHealth) {
-          if (
-            !this.lowHealthBarPulseTween ||
-            !this.lowHealthBarPulseTween.isPlaying()
-          ) {
-            this.lowHealthBarPulseTween?.remove();
-            this.lowHealthBarPulseTween = this.tweens.add({
-              targets: this.healthBar,
-              scale: 1.14,
-              alpha: 0.88,
-              duration: 420,
-              yoyo: true,
-              repeat: -1,
-              ease: "Sine.easeInOut",
-            });
-          }
-        } else {
-          if (this.lowHealthBarPulseTween) {
-            this.lowHealthBarPulseTween.remove();
-            this.lowHealthBarPulseTween = undefined;
-          }
-          this.healthBar.setScale(1);
-          this.healthBar.setAlpha(1);
-        }
-      }
-
-      if (!this.player) {
-        return;
-      }
-
-      const body = this.player.body as Phaser.Physics.Arcade.Body | null;
-      if (!body) {
-        return;
-      }
-
-      this.player.setMaxVelocity(
-        MOVE_SPEED *
-          this.playerSpeedMultiplier *
-          movementSpeedBoost *
-          gravityPitFactor *
-          lowHealthSpeedBoost
-      );
-
-      // Fury skill: increase keeper size for duration; restore when effect ends
-      const furyActive =
-        gameStore.getState().activeSkillEffect?.skillId === "fury_7s" &&
-        (gameStore.getState().activeSkillEffect?.expiresAt ?? 0) >
-          Date.now();
-      const furyLevel = furyActive
-        ? Math.max(1, gameStore.getState().player?.mutations?.skillLevels?.fury_7s ?? 1)
-        : 0;
-      const furySizeMult = furyActive ? getFuryParams(furyLevel).sizeMult : 1;
-      const choice = gameStore.getState().user?.shipChoice;
-      const baseScale = getShipScale(choice) * this.appliedLevelScale;
-      const furyScale = baseScale * furySizeMult;
-      this.player.setScale(furyScale);
-      if (body) {
-        const radius =
-          Math.max(this.player.displayWidth, this.player.displayHeight) * 0.35;
-        body.setCircle(radius);
-        body.setOffset(
-          this.player.displayWidth / 2 - radius,
-          this.player.displayHeight / 2 - radius
-        );
-      }
-      // Red flame particle effect around player during Fury
-      if (this.furyFlameEmitter) {
-        if (furyActive) {
-          this.furyFlameEmitter.setPosition(this.player.x, this.player.y);
-          this.furyFlameEmitter.setDepth(this.player.depth + 1);
-          if (!this.furyFlameEmitter.emitting) {
-            this.furyFlameEmitter.start();
-          }
-        } else {
-          if (this.furyFlameEmitter.emitting) {
-            this.furyFlameEmitter.stop();
-          }
-        }
-      }
-
-      let inputX = 0;
-      let inputY = 0;
-      let speed = 0;
-
-      if (joystickActive) {
-        inputX = this.mobileState.joystickX;
-        inputY = this.mobileState.joystickY;
-        const mag = Math.min(1, Math.sqrt(inputX * inputX + inputY * inputY));
-        speed =
-          MOVE_SPEED *
-          this.playerSpeedMultiplier *
-          movementSpeedBoost *
-          gravityPitFactor *
-          lowHealthSpeedBoost *
-          mag;
-      } else {
-        inputX = (right ? 1 : 0) + (left ? -1 : 0);
-        inputY = (down ? 1 : 0) + (up ? -1 : 0);
-        speed =
-          MOVE_SPEED *
-          this.playerSpeedMultiplier *
-          movementSpeedBoost *
-          gravityPitFactor *
-          lowHealthSpeedBoost;
-      }
-
-      const moving = inputX !== 0 || inputY !== 0;
-      if (moving) {
-        const vec = new Phaser.Math.Vector2(inputX, inputY);
-        if (!joystickActive) {
-          vec.normalize();
-        } else if (vec.length() > 1) {
-          vec.normalize();
-        }
-        vec.scale(speed);
-        this.player.setVelocity(vec.x, vec.y);
-        const rotation = vec.angle() + Math.PI / 2;
-        this.aimRotation = rotation;
-        this.player.setRotation(
-          rotation +
-            getSkinRotationOffset(gameStore.getState().user?.shipChoice)
-        );
-      } else {
-        this.player.setVelocity(0, 0);
-      }
-
-      for (const [holeId, entry] of this.blackHoleSprites.entries()) {
-        const dist = Phaser.Math.Distance.Between(
-          this.player.x,
-          this.player.y,
-          entry.sprite.x,
-          entry.sprite.y
-        );
-        if (dist < 70 && Date.now() - this.lastHoleUseAt > 1200) {
+      // Handle input and movement
+      this.aimRotation = handleInputMovement({
+        player: this.player,
+        playerSpeedMultiplier: this.playerSpeedMultiplier,
+        appliedLevelScale: this.appliedLevelScale,
+        aimRotation: this.aimRotation,
+        invulnerableUntil: this.invulnerableUntil,
+        health: this.health,
+        maxHealth: this.maxHealth,
+        lastHoleUseAt: this.lastHoleUseAt,
+        blackHoleSprites: this.blackHoleSprites,
+        mobileState: this.mobileState,
+        cursors: this.cursors ?? null,
+        wasd: this.wasd ?? null,
+        lastWorldGravityPits: this.lastWorldGravityPits,
+        lowHealthBarPulseTween: this.lowHealthBarPulseTween,
+        healthBar: this.healthBar,
+        furyFlameEmitter: this.furyFlameEmitter,
+        isInvulnerable: () => this.isInvulnerable(),
+        isChatInputFocused: () => this.isChatInputFocused(),
+        isInsideAnyGravityPitExcludingOwner: (
+          pits,
+          x,
+          y,
+          excludeOwnerId
+        ) => this.isInsideAnyGravityPitExcludingOwner(pits, x, y, excludeOwnerId),
+        isInsideSafeZone: (zone, x, y) => this.isInsideSafeZone(zone, x, y),
+        lastWorldSafeZone: this.lastWorldSafeZone,
+        onUseBlackHole: (holeId) => {
           this.lastHoleUseAt = Date.now();
           this.sendWorldAction("use_black_hole", { blackHoleId: holeId });
-          break;
-        }
-      }
+        },
+        lowHealthBarPulseTweenIsPlaying: () =>
+          this.lowHealthBarPulseTween?.isPlaying() ?? false,
+        tweens: this.tweens,
+        deathNotified: this.deathNotified,
+        socket: this.socket,
+      });
 
       const now = Date.now();
       const activeSkill = store.activeSkillEffect;

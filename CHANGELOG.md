@@ -15,6 +15,23 @@ When shipping a release: bump `package.json` `version`, add a section here, upda
 
 ## [Unreleased]
 
+### Fixed
+
+- Refactor follow-up: skills safe-zone gate was inverted (skills worked inside zone / blocked outside); restore original allow-when-outside semantics + immunity `sendSelfUpdate`
+- `startQuest` no longer returns a Promise that never resolves after a successful send (quest start UI hang)
+- `inputMovement`: wall-clock `Date.now()` for safe-zone/skill timers (was Phaser `time.now`); black-hole cooldown now updates `lastHoleUseAt`; fury scale uses shared `getFuryParams`
+- Auth/`gameStore` fetch helpers send `credentials: "include"`; `UserState.nickname` / `shipChoice` nullable again
+
+### Added
+
+- `src/store/slices/authSlice.ts` extracted auth methods: `loadSession`, `login`, `logout`, `register`, `setNickname`
+
+### Changed
+
+- `src/store/gameStore.ts` now delegates auth state/methods to `authSlice`; facade API unchanged
+- LocalStorage key `kovax_user_cache` preserved in slice
+- `/api/auth/*` endpoints unchanged
+
 ### Removed
 
 - Keeper shell swap: Settings / ShipSelect no longer offer keeper19/keeper20; shipChoice locked to keeper19 (auth/WS migrate legacy choices; /api/user/ship returns 403)
@@ -23,11 +40,24 @@ When shipping a release: bump `package.json` `version`, add a section here, upda
 
 ### Changed
 
+- Agent prompts: Devstral Small 2 micro-tasks in `docs/prompts/refactor-devstral-small.md`; SOLID WS0вЂ“WS6 in `refactor-solid.md`; index in `docs/prompts/README.md`
 - Quest/Mutation HUD alerts: quest `!` only if a quest can be started; mutation `!` when buy/upgrade is affordable + highlight those skills in panel; server `available` means can-start (not "has active")
 - Clarified documentation: `docs/MIGRATION.md`, `docs/frontend.md`, `AGENTS.md` now explicitly state that canonical UI is React and nativeX is a frozen experimental draft
-- **Stats formulas unified**: `server/rest/playerRepo.ts` now imports from `server/game/shared/utils` (previously duplicated in REST and game core); verified identical results for levels 1–100
-- **Unified global WebSocket**: created `src/lib/globalSocket.ts` as single source for WebSocket access; `QuestButton.tsx` now imports from this module instead of duplicating the logic
+- **Stats formulas unified**: `server/rest/playerRepo.ts` now imports from `server/game/shared/utils` (previously duplicated in REST and game core); verified identical results for levels 1вЂ“100
+- **Unified global WebSocket**: created `src/lib/globalSocket.ts` as single source for WebSocket access; `QuestButton.tsx` now imports from this module instead of duplicating the logic; TournamentButton, SectorButton, useTutorial, and tutorial lib now import socket helpers directly from `@/lib/globalSocket` instead of through QuestButton
+- **GameStore API documentation**: added `docs/prompts/gamestore-api.md` listing public GameStore fields and methods grouped by auth/session, player state, skills, quests, UI state, and audio
+- **Travel handlers extracted**: `use_black_hole` and `travel_lower_grade` logic moved from `MessageHandlerService` to `TravelHandler`; helper methods `movePlayerToSector` and `movePlayerToSectorById` moved with them; message handler now delegates to the travel handler
 - **Combat handler extracted**: `server/game/handlers/combat.handler.ts` now contains `handleEnemyHit` and `handlePlayerHit` methods; `MessageHandlerService` delegates combat messages to this handler (no behavior change)
+- **Handler types refactored**: extracted `HandlerServices` interface into `server/game/game/handlers/types.ts` to eliminate circular import between message handler and combat handler
+- **Socket dispatch extracted**: moved `death`, `player_update`, and `quest_progress` WebSocket message handlers from `PhaserArena.handleSocketMessage` into `src/components/PhaserArena/socketDispatch.ts` with full logic preserved (level-up celebration with `previousLevel` behavior maintained)
+- **Socket dispatch complete**: moved ALL remaining `handleSocketMessage` cases (`presence`, `world`, `self`, `teleport_complete`, `exit_ready`, `sector_kill_flash`, `player_shot_result`) into `socketDispatch`; `handleSocketMessage` is now a one-liner delegate that routes to `socketDispatch`
+- **CombatHandler singleton**: `MessageHandlerService` now constructs one `CombatHandler` instance and reuses it for all combat messages instead of creating new instances on every hit
+- **Skill handlers extracted**: moved five skill handlers (`skill_immunity`, `skill_healing`, `skill_fury`, `skill_gravity_pit`, `skill_teleport`) into `server/game/game/handlers/skills.handler.ts` with table-driven routing; `MessageHandlerService` now delegates these message types to the `SkillsHandler`
+- **Quest handlers extracted**: moved `start_quest` and `cancel_quest` handlers from `MessageHandlerService` to `server/game/game/handlers/quest-ws.handler.ts`; message handler now delegates these quest WebSocket messages to the `QuestWsHandler`
+- **Social handlers extracted**: moved chat message, chat history request, tournament leaderboard, and request exit handlers from `MessageHandlerService` to `server/game/game/handlers/social.handler.ts`; message handler now delegates these social WebSocket messages to the `SocialHandler`
+- **Lifecycle handlers extracted**: moved `player_dead`, `respawn`, and `respawn_vengeance` handlers from `MessageHandlerService` to `server/game/game/handlers/lifecycle.handler.ts`; message handler now delegates these lifecycle WebSocket messages to the `LifecycleHandler`
+- **Quest availability helpers extracted**: moved `canTake` checks, quest list building logic, and reset time calculation helpers from `QuestButton.tsx` into `src/lib/questAvailability.ts`; UI component now imports and uses these helpers (no behavior change)
+- **Quest WebSocket actions extracted**: moved `start_quest`, `cancel_quest`, and retry logic from `QuestButton.tsx` into `src/lib/questActions.ts` using `getCurrentSocket` from `lib/globalSocket`; UI component now imports and calls these functions
 - **NativeX quarantine**: updated documentation to mark `src/components/nativeX/` as frozen draft with quarantine status; explicitly identified `PlayerPanel.ts` as broken (duplicate of AuthScreen) and warned against using nativeX components in production
 
 ### Fixed
@@ -43,6 +73,8 @@ When shipping a release: bump `package.json` `version`, add a section here, upda
 
 ### Added
 
+- Documentation: `docs/prompts/phaser-socket-cases.md` - Complete checklist of socket message types handled by PhaserArena.tsx
+- **Phaser socket dispatch**: Created `src/components/PhaserArena/socketDispatch.ts` with real handlers for `presence`, `world`, and `self` messages; `handleSocketMessage` now delegates these three types to the dispatch module (mechanical move, no behavior change)
 - Local/dev: AI bots auto-start with yarn dev (spawn from bootstrap after listen; AUTO_BOTS=0 to disable, BOTS_COUNT to set count)
 - Keeper evolution Phase 1–4: appearance from level + mutations + playstyle; locked base keeper; accent add-on sprites (shield/spikes/warp/heal/beam/gravity/haste) — see `docs/keeper-evolution.md`
 - HUD **Сектора** (`SectorButton`): open from top-right; travel to same-level lower-grade sectors without a black hole (`travel_lower_grade` WS, 5 s cooldown; server ack `travel_lower_grade_result`)
@@ -213,6 +245,7 @@ Next.js removed. The client is a Vite + React SPA hosted by the game process.
 
 ### Changed
 
+- Extracted Phaser input/movement logic from `PhaserArena.tsx` update() into `PhaserArena/inputMovement.ts`
 - Partial migration from React to native JS started
 - React components in `src/components/` remain alongside nativeX versions
 - `nativeX/` prefix for CSS classes (configurable via `cssPrefix`)

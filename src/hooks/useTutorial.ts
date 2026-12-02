@@ -2,7 +2,7 @@
 
 import { useState, useCallback, useEffect } from "react";
 import { TUTORIAL_PANELS, TUTORIAL_BUFF_DURATION_MS } from "../constants";
-import { getGlobalSocket } from "../components/QuestButton";
+import { getGlobalSocket } from "@/lib/globalSocket";
 
 const STORAGE_CONTROLS = "kovax_tutorial_controls_seen";
 const STORAGE_PANELS = "kovax_tutorial_panels_seen";

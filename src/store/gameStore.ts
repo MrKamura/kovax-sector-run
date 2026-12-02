@@ -2,6 +2,7 @@ import { useRef, useSyncExternalStore } from "react";
 import { createStore, type Store } from "./store";
 import { getSkillDef } from "../../server/game/shared/skills";
 import type { KeeperAppearance } from "../../server/game/shared/keeperAppearance";
+import { createAuthSlice, type UserState, type AuthSlice } from "./slices/authSlice";
 import {
   getEffectiveEnergyCost,
   getContinuousBeamParams,
@@ -68,23 +69,17 @@ export type PlayerState = {
   >;
 };
 
-export type UserState = {
-  id: number;
-  email: string;
-  nickname: string | null;
-  shipChoice: string | null;
-  musicVolume?: number;
-  sfxVolume?: number;
-};
+export type { UserState } from "./slices/authSlice";
 
-type GameStore = {
+type GameStore = AuthSlice & {
   player: PlayerState | null;
   user: UserState | null;
   musicVolume: number; // 0..1
   sfxVolume: number; // 0..1
   isLoading: boolean;
-  authLoading: boolean;
-  sessionReady: boolean;
+  // authLoading, sessionReady, authError come from AuthSlice
+  // user also comes from AuthSlice, but we keep it here for backward compatibility
+  error: string | null;
   deathInfo: {
     lostTokens: number;
     lostExp: number;
@@ -180,8 +175,6 @@ type GameStore = {
   /** Quest completion celebration (shows fanfare) */
   questCompleteReward: { exp: number; tokens: number } | null;
   setQuestCompleteReward: (reward: GameStore["questCompleteReward"]) => void;
-  error: string | null;
-  authError: string | null;
   loadSession: () => Promise<void>;
   loadPlayer: () => Promise<void>;
   loadMutation: () => Promise<void>;
@@ -238,10 +231,17 @@ type GameStore = {
   setSectorKillFlash: (v: { killerName: string; victimName: string } | null) => void;
 };
 
+// Auth helpers moved to authSlice.ts
+
+// Request helper for player-related operations
 const request = async <T>(url: string, options?: RequestInit) => {
   const response = await fetch(url, {
-    headers: { "Content-Type": "application/json" },
     ...options,
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+      ...(options?.headers as Record<string, string> | undefined),
+    },
   });
 
   const data = (await response.json()) as T;
@@ -251,38 +251,6 @@ const request = async <T>(url: string, options?: RequestInit) => {
   }
 
   return data;
-};
-
-const USER_CACHE_KEY = "kovax_user_cache";
-
-const loadCachedUser = () => {
-  if (typeof window === "undefined") {
-    return null;
-  }
-  try {
-    const raw = window.localStorage.getItem(USER_CACHE_KEY);
-    if (!raw) {
-      return null;
-    }
-    return JSON.parse(raw) as UserState;
-  } catch {
-    return null;
-  }
-};
-
-const saveCachedUser = (user: UserState | null) => {
-  if (typeof window === "undefined") {
-    return;
-  }
-  try {
-    if (!user) {
-      window.localStorage.removeItem(USER_CACHE_KEY);
-    } else {
-      window.localStorage.setItem(USER_CACHE_KEY, JSON.stringify(user));
-    }
-  } catch {
-    // ignore storage errors
-  }
 };
 
 let saveSettingsTimer: number | null = null;
@@ -312,15 +280,12 @@ export const gameStore: Store<GameStore> = (() => {
   const store = createStore<GameStore>({} as GameStore);
   const set: typeof store.setState = store.setState;
   const initial: GameStore = {
+  ...createAuthSlice(set),
   player: null,
-  // IMPORTANT: don't read localStorage during initial render (SSR hydration mismatch).
-  // We'll load the cached user inside `loadSession()` (runs on the client).
   user: null,
   musicVolume: 0.45,
   sfxVolume: 0.55,
   isLoading: false,
-  authLoading: false,
-  sessionReady: false,
   deathInfo: null,
   vengeance: null,
   setVengeance: (v) => set({ vengeance: v }),
@@ -348,7 +313,6 @@ export const gameStore: Store<GameStore> = (() => {
   questCompleteReward: null,
   setQuestCompleteReward: (reward) => set({ questCompleteReward: reward }),
   error: null,
-  authError: null,
   playerInSafeZone: false,
   setPlayerInSafeZone: (value) => set({ playerInSafeZone: value }),
   exitRequested: false,
@@ -368,28 +332,7 @@ export const gameStore: Store<GameStore> = (() => {
   skillCooldowns: {},
   activeSkillEffect: null,
   pendingServerSkillEffect: null,
-  loadSession: async () => {
-    set({ authLoading: true, authError: null });
-    try {
-      const data = await request<{ user: UserState | null }>("/api/auth/me");
-      saveCachedUser(data.user);
-      set((state) => {
-        state.user = data.user;
-        state.authLoading = false;
-        state.sessionReady = true;
-        if (data.user?.musicVolume != null) state.musicVolume = data.user.musicVolume;
-        if (data.user?.sfxVolume != null) state.sfxVolume = data.user.sfxVolume;
-      });
-    } catch (error) {
-      const cached = loadCachedUser();
-      set({
-        authError: error instanceof Error ? error.message : "Auth failed.",
-        authLoading: false,
-        sessionReady: true,
-        user: cached ?? null,
-      });
-    }
-  },
+
   loadPlayer: async () => {
     set({ isLoading: true, error: null });
     try {
@@ -429,67 +372,7 @@ export const gameStore: Store<GameStore> = (() => {
       }
     }
   },
-  register: async (email, password) => {
-    set({ authLoading: true, authError: null });
-    try {
-      const data = await request<{ user: UserState }>("/api/auth/register", {
-        method: "POST",
-        body: JSON.stringify({ email, password }),
-      });
-      saveCachedUser(data.user);
-      set({ user: data.user, authLoading: false });
-    } catch (error) {
-      set({
-        authError: error instanceof Error ? error.message : "Register failed.",
-        authLoading: false,
-      });
-    }
-  },
-  login: async (email, password) => {
-    set({ authLoading: true, authError: null });
-    try {
-      const data = await request<{ user: UserState }>("/api/auth/login", {
-        method: "POST",
-        body: JSON.stringify({ email, password }),
-      });
-      saveCachedUser(data.user);
-      set({ user: data.user, authLoading: false });
-    } catch (error) {
-      set({
-        authError: error instanceof Error ? error.message : "Login failed.",
-        authLoading: false,
-      });
-    }
-  },
-  logout: async () => {
-    set({ authLoading: true, authError: null });
-    try {
-      await request<{ ok: boolean }>("/api/auth/logout", { method: "POST" });
-      saveCachedUser(null);
-      set({ user: null, player: null, authLoading: false });
-    } catch (error) {
-      set({
-        authError: error instanceof Error ? error.message : "Logout failed.",
-        authLoading: false,
-      });
-    }
-  },
-  setNickname: async (nickname) => {
-    set({ authLoading: true, authError: null });
-    try {
-      const data = await request<{ user: UserState }>("/api/user/nickname", {
-        method: "POST",
-        body: JSON.stringify({ nickname }),
-      });
-      saveCachedUser(data.user);
-      set({ user: data.user, authLoading: false });
-    } catch (error) {
-      set({
-        authError: error instanceof Error ? error.message : "Nickname failed.",
-        authLoading: false,
-      });
-    }
-  },
+
   collectResource: async (resource) => {
     set({ error: null });
     try {

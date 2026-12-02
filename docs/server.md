@@ -21,6 +21,16 @@ Code: `server/` (game logic in `server/game/`). No DI framework — all services
 
 **Important:** no DI framework. All services are constructed once in `server/container.ts` (`createGameServices()`) and shared by the gateway, the world tick and the message handler. New service → build it in the container (dependency order) + add to `GameServices`.
 
+Handler types live in `server/game/game/handlers/types.ts` to avoid circular imports between the message handler and specialized handlers like combat and skills.
+
+Specialized handlers:
+- `CombatHandler`: handles `enemy_hit` and `player_hit`
+- `SkillsHandler`: handles skill_* messages (immunity, healing, fury, gravity pit, teleport) with shared safe-zone/spawn-immunity logic
+- `TravelHandler`: handles `use_black_hole` and `travel_lower_grade` with sector transition logic
+- `QuestWsHandler`: handles `start_quest` and `cancel_quest` WebSocket messages
+- `SocialHandler`: handles chat messages, chat history requests, tournament leaderboard, and request exit
+- `LifecycleHandler`: handles `player_dead`, `respawn`, and `respawn_vengeance` message types
+
 ## Sectors
 
 - ID: `L{level}-{01..05}` (migration `005_add_sectors.sql`)

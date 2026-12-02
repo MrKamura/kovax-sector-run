@@ -9,10 +9,26 @@ import {
   ENERGY_CAP_PER_LEVEL,
   SECTOR_CONFIGS,
   SECTOR_NAMES,
+  SPAWN_IMMUNITY_UNTIL_FIRST_ACTION,
+  SPAWN_IMMUNITY_AFTER_ACTION_MS,
 } from "../config/constants";
 import { BASE_KEEPER_ID, progressKeeperId } from "../shared/keeperBase";
+import type { HandlerServices } from "./handlers/types";
+import type { PresenceEntry } from "./types";
 
 export const worldSeed = Date.now() % 100000;
+
+export function startSpawnImmunityIfNeeded(
+  entry: PresenceEntry | undefined,
+  userId: number,
+  services: HandlerServices
+): void {
+  if (!entry || entry.invulnerableUntil < SPAWN_IMMUNITY_UNTIL_FIRST_ACTION) return;
+  const now = Date.now();
+  entry.invulnerableUntil = now + SPAWN_IMMUNITY_AFTER_ACTION_MS;
+  services.presence.setEntry(userId, entry);
+  services.broadcast.sendSelfUpdate(userId, { serverTime: now, invulnerableUntil: entry.invulnerableUntil }, services.presence);
+}
 const mulberry32 = (seed: number) => {
   let t = seed >>> 0;
   return () => {

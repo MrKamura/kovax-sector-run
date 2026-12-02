@@ -1,7 +1,7 @@
 import type { GameSocket } from "../types";
 import type { PresenceEntry } from "../types";
 import type { ResolvedUser } from "../db.service";
-import { HandlerServices } from "../message-handler.service";
+import { HandlerServices } from "./types";
 import { SPAWN_IMMUNITY_UNTIL_FIRST_ACTION, SPAWN_IMMUNITY_AFTER_ACTION_MS } from "../../config/constants";
 import {
   randBetween,

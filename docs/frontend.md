@@ -28,10 +28,11 @@ Styles: `src/page.module.css`. UI constants: `src/constants.ts`.
 
 `src/store/gameStore.ts` — vanilla store facade (`createStore`) + React `useGameStore` selector (Object.is):
 
-- `user`, `player`, auth/session
-- skills / mutations / cooldowns
-- death, vengeance, hunted
-- quests / tournament UI state
+- Auth: delegates to `src/store/slices/authSlice.ts` (`loadSession`, `login`, `logout`, `register`, `setNickname`)
+- `user`, `player`
+- Skills / mutations / cooldowns
+- Death, vengeance, hunted
+- Quests / tournament UI state
 - `applyPlayerUpdate` — level-up celebration via `previousLevel` **before** merging the patch
 
 `src/store/nativeStore.ts` — Native store (frozen nativeX draft, не используется в React):
@@ -51,12 +52,13 @@ REST calls go to `/api/*` (served by the game process, `server/rest/`).
 | `src/components/SpaceArena.tsx` | Mounts Phaser.Game; pause on menu/tutorial |
 | `src/components/PhaserArena.tsx` | Scene, input, shooting, sync |
 | `PhaserArena/socketSchemas.ts` | Zod for inbound messages |
-| `PhaserArena/socketHandlers.ts` | Presence/world helpers |
-| `PhaserArena/socketDispatch.ts` | Socket message dispatch table |
+| `PhaserArena/socketHandlers.ts` | Presence/world helpers (modular handlers) |
+| `PhaserArena/socketDispatch.ts` | Socket message dispatch table (ALL handlers: `presence`, `world`, `self`, `death`, `player_update`, `quest_progress`, `teleport_complete`, `exit_ready`, `sector_kill_flash`, `player_shot_result`) |
 | `PhaserArena/remotePlayers.ts` | Other players |
 | `PhaserArena/constants.ts` | Client spawn-immunity sentinel |
+| `PhaserArena/inputMovement.ts` | Input and movement handling (extracted from PhaserArena.tsx update()) |
 
-Global WS for UI buttons: unified module `src/lib/globalSocket.ts` exports `getGlobalSocket`, `setGlobalSocket`, `getCurrentSocket`, `isSocketAvailable`, `sendSocketMessage`.
+Global WS for UI buttons: unified module `src/lib/globalSocket.ts` exports `getGlobalSocket`, `setGlobalSocket`, `getCurrentSocket`, `isSocketAvailable`, `sendSocketMessage`. All UI components now import directly from this module instead of from QuestButton.
 
 ## UI components (`src/components/`)
 
@@ -142,11 +144,13 @@ After all hints: WS `tutorial_complete` + UI “newbie shield”.
 
 `/api/*` is handled by `server/rest/` (intercepted before the UI handler in `bootstrap.ts`); the client just fetches relative URLs. Endpoints: `auth/*` (login, register, logout, me, change-password), `player` (GET), `collect`, `consume-energy`, `craft`, `damage-player`, `mutation` (GET/POST), `skills` (POST/PUT), `upgrade-shelter`, `user/nickname|ship|settings`. Details: [server.md](./server.md#rest-api-serverrest).
 
-## lib (`src/lib/`)
+## lib (`src/lib/`)  
 
-| File | Role |
-|------|------|
-| `gameBranding.ts` | Game/studio names (title, intro) |
+| File | Role |  
+|------|------|  
+| `gameBranding.ts` | Game/studio names (title, intro) |  
+| `questAvailability.ts` | Quest availability helpers (canTake, build list, reset time) |  
+| `questActions.ts` | WebSocket actions for quest operations (start/cancel/retry) |
 
 Shared game logic (skills, mutations, defaults, recipes) lives in **`server/game/shared/`** and is imported by the client via relative paths (`../../server/game/shared/...`) — single source of truth for client and server.
 

@@ -1,6 +1,7 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.tokensForMobLevel = exports.energyCapForLevel = exports.enemyStatsForLevel = exports.normalizeMonsterChoice = exports.expToNextLevel = exports.randInt = exports.randBetween = exports.rand = exports.worldSeed = void 0;
+exports.startSpawnImmunityIfNeeded = startSpawnImmunityIfNeeded;
 exports.clampLevel = clampLevel;
 exports.playerStatsForLevel = playerStatsForLevel;
 exports.getMonsterProgressEntry = getMonsterProgressEntry;
@@ -8,6 +9,14 @@ exports.generateSectorName = generateSectorName;
 const constants_1 = require("../config/constants");
 const keeperBase_1 = require("../shared/keeperBase");
 exports.worldSeed = Date.now() % 100000;
+function startSpawnImmunityIfNeeded(entry, userId, services) {
+    if (!entry || entry.invulnerableUntil < constants_1.SPAWN_IMMUNITY_UNTIL_FIRST_ACTION)
+        return;
+    const now = Date.now();
+    entry.invulnerableUntil = now + constants_1.SPAWN_IMMUNITY_AFTER_ACTION_MS;
+    services.presence.setEntry(userId, entry);
+    services.broadcast.sendSelfUpdate(userId, { serverTime: now, invulnerableUntil: entry.invulnerableUntil }, services.presence);
+}
 const mulberry32 = (seed) => {
     let t = seed >>> 0;
     return () => {

@@ -1,9 +1,12 @@
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect } from "react";
 import { useGameStore, gameStore } from "@/store/gameStore";
+import {
+  useBuildQuestList,
+  useCanTakeAnyQuest,
+} from "@/lib/questAvailability";
+import { startQuest, cancelQuest } from "@/lib/questActions";
 import { getCurrentSocket, setGlobalSocket } from "@/lib/globalSocket";
 import styles from "@/page.module.css";
-
-export { getCurrentSocket, getGlobalSocket, setGlobalSocket } from "@/lib/globalSocket";
 
 interface QuestInfo {
   sectorId: string;
@@ -31,289 +34,87 @@ export function QuestButton() {
     return () => clearInterval(interval);
   }, []);
 
-  // Проверяем состояние сокета каждую секунду
-  useEffect(() => {
-    const checkSocketInterval = setInterval(() => {
-      const socket = getCurrentSocket();
-      if (socket) {
-        console.log("Socket status check:", socket.readyState);
-        console.log("Socket URL:", (socket as any).url);
-        console.log("Socket extensions:", (socket as any).extensions);
-      } else {
-        console.log("No socket available");
-      }
-    }, 2000);
-
-    return () => clearInterval(checkSocketInterval);
-  }, []);
-
-  // Добавим проверку, что сокет действительно подключен
   useEffect(() => {
     const socket = getCurrentSocket();
     if (!socket) {
-      console.log("No socket found");
       return;
     }
-    
-    const onOpen = () => {
-      console.log("Socket opened");
-    };
-    
+
     const onClose = () => {
-      console.log("Socket closed");
       setGlobalSocket(null);
     };
-    
-    const onError = (error: Event) => {
-      console.log("Socket error:", error);
-    };
-    
-    socket.addEventListener("open", onOpen);
+
     socket.addEventListener("close", onClose);
-    socket.addEventListener("error", onError);
-    
     return () => {
-      socket.removeEventListener("open", onOpen);
       socket.removeEventListener("close", onClose);
-      socket.removeEventListener("error", onError);
     };
   }, []);
 
-  // Формируем список доступных квестов для текущего сектора
-  const quests = useMemo(() => {
-    const questsList: QuestInfo[] = [];
-    
-    if (!currentSectorQuestInfo) {
-      return questsList; // Нет информации о текущем секторе
-    }
-    
-    const sectorInfo = currentSectorQuestInfo;
-    
-    // Получаем активные квесты для текущего сектора (истёкшие по времени не считаем активными)
-    const now = currentTime;
-    const sectorActiveQuests = activeQuests
-      .filter((q): q is NonNullable<typeof q> => q !== null)
-      .filter(q => q.sectorId === sectorInfo.sectorId)
-      .filter(q => q.completedAt === null && (q.expiresAt - now) > 0);
-    
-    // Проверяем, какие типы квестов уже активны (только не истёкшие)
-    const activeMobQuest = sectorActiveQuests.find(q => q.questType === "mob_kills");
-    const activePvpQuest = sectorActiveQuests.find(q => q.questType === "pvp_kills");
-    
-    // Получаем информацию о каждом типе квеста (если доступна)
-    const mobQuestInfo = sectorInfo.questInfo?.mob_kills;
-    const pvpQuestInfo = sectorInfo.questInfo?.pvp_kills;
-    
-    // available = можно взять сейчас (не активен и сервер говорит, что тип ещё не закрыт сегодня)
-    const mobCanTake =
-      !activeMobQuest &&
-      (mobQuestInfo
-        ? mobQuestInfo.available && !mobQuestInfo.completedAt
-        : sectorInfo.available && !sectorInfo.completedAt);
-
-    questsList.push({
-      sectorId: sectorInfo.sectorId,
-      sectorName: sectorInfo.sectorName,
-      questType: "mob_kills",
-      available: mobCanTake,
-      completedAt:
-        activeMobQuest?.completedAt ||
-        mobQuestInfo?.completedAt ||
-        (!mobCanTake && !activeMobQuest ? sectorInfo.completedAt : null) ||
-        null,
-      timeUntilReset: mobQuestInfo?.completedAt
-        ? mobQuestInfo.timeUntilReset ??
-          (() => {
-            const now = new Date();
-            const tomorrowStart = new Date(
-              now.getFullYear(),
-              now.getMonth(),
-              now.getDate() + 1
-            );
-            return Math.max(0, tomorrowStart.getTime() - currentTime);
-          })()
-        : mobQuestInfo?.timeUntilReset ?? sectorInfo.timeUntilReset,
-      isActive: !!activeMobQuest,
-    });
-
-    // Добавляем PvP квест только если в текущем секторе разрешён PvP (не белый сектор)
-    if (currentSectorPvpAllowed) {
-      const pvpCanTake =
-        !activePvpQuest &&
-        (pvpQuestInfo
-          ? pvpQuestInfo.available && !pvpQuestInfo.completedAt
-          : sectorInfo.available);
-
-      questsList.push({
-        sectorId: sectorInfo.sectorId,
-        sectorName: sectorInfo.sectorName,
-        questType: "pvp_kills",
-        available: pvpCanTake,
-        completedAt:
-          activePvpQuest?.completedAt || pvpQuestInfo?.completedAt || null,
-        timeUntilReset: pvpQuestInfo?.completedAt
-          ? pvpQuestInfo.timeUntilReset ??
-            (() => {
-              const now = new Date();
-              const tomorrowStart = new Date(
-                now.getFullYear(),
-                now.getMonth(),
-                now.getDate() + 1
-              );
-              return Math.max(0, tomorrowStart.getTime() - currentTime);
-            })()
-          : pvpQuestInfo?.timeUntilReset ?? null,
-        isActive: !!activePvpQuest,
-      });
-    }
-
-    return questsList;
-  }, [activeQuests, currentSectorQuestInfo, currentSectorPvpAllowed, currentTime]);
-
-  const canTakeAnyQuest = useMemo(
-    () => quests.some((q) => q.available && !q.isActive),
-    [quests]
+  const quests = useBuildQuestList(
+    activeQuests,
+    currentSectorQuestInfo,
+    currentSectorPvpAllowed,
+    currentTime
   );
 
-  const handleStartQuest = (questType: "mob_kills" | "pvp_kills") => {
-    // Попробуем отправить запрос на квест, если сокет доступен
-    let questResolution: ((success: boolean) => void) | null = null;
-    
-    const trySendQuest = () => {
-      const socket = getCurrentSocket();
-      console.log("Trying to send quest, socket:", socket);
-      console.log("Socket readyState:", socket ? socket.readyState : "null");
-      
-      if (socket && socket.readyState === WebSocket.OPEN) {
-        const message = JSON.stringify({ type: "start_quest", questType });
-        console.log("Sending quest message:", message);
-        socket.send(message);
-        
-        // Добавим обработчик для ответа сервера
-        const messageHandler = (event: MessageEvent) => {
-          try {
-            const data = JSON.parse(event.data);
-            console.log("Received message from server:", data);
-            if (data.type === "quest_progress" && data.quest) {
-              console.log("Quest successfully started on server", data.quest);
-              setIsModalOpen(false);
-              setSelectedQuest(null);
-              
-              // Обновляем информацию о квесте в store
-              if (data.quest.questType === questType) {
-                const currentQuests = gameStore.getState().activeQuests;
-                const existingIndex = currentQuests.findIndex(q => q?.id === data.quest.id);
-                const updatedQuests = [...currentQuests];
-                if (existingIndex >= 0) {
-                  updatedQuests[existingIndex] = data.quest;
-                } else {
-                  updatedQuests.push(data.quest);
-                }
-                gameStore.getState().setActiveQuests(updatedQuests);
-              }
-              
-              if (questResolution) {
-                questResolution(true);
-                questResolution = null;
-              }
-            } else if (data.type === "quest_progress" && data.error) {
-              console.error("Quest error:", data.error);
-              alert(data.error);
-              
-              if (questResolution) {
-                questResolution(false);
-                questResolution = null;
-              }
-            }
-          } catch (e) {
-            console.log("Received raw message:", event.data);
-          }
-        };
-        
-        socket.addEventListener("message", messageHandler);
-        
-        // Удаляем обработчик через 5 секунд, чтобы избежать утечек
-        setTimeout(() => {
-          socket.removeEventListener("message", messageHandler);
-          if (questResolution) {
-            questResolution(false);
-            questResolution = null;
-          }
-        }, 5000);
-        
-        return true;
-      }
-      
-      // Проверяем, подключается ли сокет (readyState === 0)
-      if (socket && socket.readyState === WebSocket.CONNECTING) {
-        console.log("Socket is connecting, will retry shortly");
-        
-        // Добавим обработчик на событие open
-        const onOpen = () => {
-          socket.removeEventListener("open", onOpen);
-          if (trySendQuest()) {
-            if (questResolution) {
-              questResolution(true);
-              questResolution = null;
-            }
-          }
-        };
-        
-        socket.addEventListener("open", onOpen);
-        return false;
-      }
-      
-      console.log("Failed to send quest - socket not ready");
-      return false;
-    };
+  const canTakeAnyQuest = useCanTakeAnyQuest(quests);
 
-    // Сначала пытаемся отправить сразу
-    const promise = new Promise<boolean>((resolve) => {
-      questResolution = resolve;
-    });
-    
-    if (trySendQuest()) {
+  const handleStartQuest = async (questType: "mob_kills" | "pvp_kills") => {
+    const result = await startQuest(questType);
+
+    if (!result) {
       return;
     }
 
-    // Если сокет не доступен, пытаемся ещё раз через небольшой интервал
-    const attemptWithDelay = () => {
-      // Продолжаем пытаться каждые 500ms, но не более 5 раз
-      let attemptCount = 0;
-      const maxAttempts = 5;
-      
-      const retryInterval = setInterval(() => {
-        attemptCount++;
-        if (trySendQuest()) {
-          clearInterval(retryInterval);
-          return;
+    const socket = getCurrentSocket();
+    if (!socket) {
+      return;
+    }
+
+    const messageHandler = (event: MessageEvent) => {
+      try {
+        const data = JSON.parse(event.data);
+        if (data.type === "quest_progress" && data.quest) {
+          setIsModalOpen(false);
+          setSelectedQuest(null);
+
+          if (data.quest.questType === questType) {
+            const currentQuests = gameStore.getState().activeQuests;
+            const existingIndex = currentQuests.findIndex(
+              (q) => q?.id === data.quest.id
+            );
+            const updatedQuests = [...currentQuests];
+            if (existingIndex >= 0) {
+              updatedQuests[existingIndex] = data.quest;
+            } else {
+              updatedQuests.push(data.quest);
+            }
+            gameStore.getState().setActiveQuests(updatedQuests);
+          }
+          socket.removeEventListener("message", messageHandler);
+        } else if (data.type === "quest_progress" && data.error) {
+          console.error("Quest error:", data.error);
+          alert(data.error);
+          socket.removeEventListener("message", messageHandler);
         }
-        
-        if (attemptCount >= maxAttempts) {
-          clearInterval(retryInterval);
-          console.error("Socket still not available after multiple retries");
-          alert("Не удалось подключиться к серверу. Пожалуйста, попробуйте еще раз через несколько секунд.");
-        }
-      }, 500);
-      
-      return retryInterval;
+      } catch {
+        // ignore non-JSON frames
+      }
     };
 
-    const retryInterval = attemptWithDelay();
-    return () => clearInterval(retryInterval);
+    socket.addEventListener("message", messageHandler);
+    setTimeout(() => {
+      socket.removeEventListener("message", messageHandler);
+    }, 5000);
   };
 
   const handleCancelQuest = () => {
-    const socket = getCurrentSocket();
-    if (socket && selectedQuest) {
-      socket.send(JSON.stringify({ 
-        type: "cancel_quest",
-        questType: selectedQuest.questType 
-      }));
+    if (selectedQuest) {
+      cancelQuest(selectedQuest.questType);
       setIsModalOpen(false);
       setSelectedQuest(null);
     } else {
-      console.warn("Socket not available or no quest selected");
+      console.warn("No quest selected for cancellation");
     }
   };
 

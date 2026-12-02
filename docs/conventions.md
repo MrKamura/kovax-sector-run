@@ -46,3 +46,10 @@ Zod in `socketSchemas.ts` is not a full list of server types — chat, tournamen
 - Death penalty depends on sector grade.
 - Quests/tournaments — Moscow calendar.
 - World tick 100 ms.
+
+## Refactor agents
+
+- Local **Devstral Small 2**: `docs/prompts/refactor-devstral-small.md` (start at **DS-0a**).
+- Large SOLID extracts (strong models): `docs/prompts/refactor-solid.md` (start at **WS0**).
+- Tiny Flash batches: `docs/prompts/refactor-qwen.md`.
+- Prefer mechanical move + facade; do not rewrite death/vengeance or WS type strings «for cleanliness».
