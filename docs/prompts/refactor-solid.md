@@ -1,12 +1,27 @@
 # Kovax SOLID refactor — large workstreams
 
 Промпты для **объёмной** работы (не Flash-батчи). Один **WORKSTREAM** = одна сессия агента.  
-Старые мелкие батчи: [`refactor-qwen.md`](./refactor-qwen.md).
+Микрозадачи для Small: [`refactor-devstral-small.md`](./refactor-devstral-small.md).  
+Старые Flash-батчи: [`refactor-qwen.md`](./refactor-qwen.md).
 
-**Оценка SOLID сейчас ~2.3/5.** Главные блокеры: `PhaserArena.tsx` (~2700), `message-handler.service.ts` (~1568).  
-Уже есть: `handlers/combat.handler.ts`, `lib/globalSocket.ts`, shared stats/appearance, React canonical.
+## Status board (аудит)
 
-**Урок:** сплит `gameStore` и stub `socketDispatch` уже ломали игру. Только **механический extract + facade**, без «улучшения» логики.
+Оценка SOLID сейчас **~3.4–3.6/5** (было ~2.3).  
+Урок: сплит `gameStore` / stub `socketDispatch` уже ломали игру → только **механический extract + facade**.
+
+| WS | Статус | Заметки |
+|----|--------|---------|
+| **WS0** seams | **done** | `globalSocket`, `handlers/types.ts`, Combat singleton |
+| **WS1** MH domain handlers | **done** | skills/travel/quest-ws/social/lifecycle/world-interact |
+| **WS1f** MH pure router | **done** | MH ~160 строк, только route |
+| **WS2** socketDispatch | **done** | `socketDispatch(payload, this)` one-liner; single Zod parse |
+| **WS3** QuestButton SRP | **done** | `questAvailability` + `questActions` |
+| **WS4A** auth slice | **done** | `store/slices/authSlice.ts` + facade |
+| **WS4B/C** player / quests-ui | **next after smoke** | только после стабильного WS5 smoke |
+| **WS5** `update()` systems | **~90%** | inputMovement / localCombatFire / skillEffectsTick / hudWorldTick / remoteInterpolate; `update()` ещё оркестратор + chat early-return UI |
+| **WS6** Db/Quest ISP | **later** | после WS5 polish |
+
+**Главный следующий ход:** smoke WS5 → **WS4B** (player slice) или polish chat-focus early-return в Phaser.
 
 ---
 
@@ -18,7 +33,7 @@
 1. `AGENTS.md`
 2. `docs/architecture.md`, `docs/conventions.md`
 3. Тема: `docs/server.md` и/или `docs/frontend.md`
-4. Этот файл: `docs/prompts/refactor-solid.md`
+4. Этот файл: `docs/prompts/refactor-solid.md` (смотри **Status board**)
 
 ### Hard rules
 - Yarn only. Один процесс `server/bootstrap.ts` (UI+REST+WS).
@@ -47,6 +62,7 @@
 - Big-bang store rewrite без стабильного `useGameStore` facade.
 - «Заодно» NativeX / миграции / bootstrap split.
 - Массовый prettier всего репо.
+- Инверсия safe-zone / «улучшение» skill gates (уже ломали).
 
 ### Definition of Done (каждый workstream)
 1. Поведение игры то же (нет намеренных balance/protocol changes).
@@ -60,36 +76,19 @@
 ## Порядок выполнения
 
 ```
-WS0 (seams) → WS1 (MH router) → WS2 (Phaser dispatch) → WS3 (QuestButton SRP)
-  → WS4 (store slices, по одному) → WS5 (Phaser update systems) → WS6 (Db/Quest ISP)
+WS0 ✓ → WS1 (~85%) → WS1f (добить router) → WS2 ✓ → WS3 ✓ → WS4A ✓
+  → WS5a…WS5e (update systems) → WS4B → WS4C → WS6
 ```
 
-Не прыгай через WS0.
+Не прыгай к WS4B/WS6 пока WS1f + хотя бы WS5b не зелёные по smoke.
 
 ---
 
-## WS0 — Stabilize seams (обязательный старт)
+## WS0 — Stabilize seams — DONE
 
-### Goal
-Убрать ложные DIP/ISP швы, из-за которых крупные extract’ы падают.
+См. Status board. Prompt оставлен как reference.
 
-### In scope
-- Все импорты WS → только `src/lib/globalSocket.ts`  
-  (`QuestButton`, `TournamentButton`, `SectorButton`, `useTutorial`, `lib/tutorial`, Phaser dynamic import).
-- Вынести `HandlerServices` из `message-handler.service.ts` →  
-  `server/game/game/handlers/types.ts` (или `handler-services.ts`).
-- `CombatHandler`: один instance на lifetime MH (не `new` на каждый hit).
-- Combat **не** импортирует `message-handler.service.ts`.
-
-### Out of scope
-Death formulas, Phaser `update()`, store slices, NativeX.
-
-### AC
-- [ ] Нет production-импорта socket API из `QuestButton` (кроме возможного deprecated re-export на 1 PR, лучше удалить).
-- [ ] `handlers/combat.handler.ts` зависит от `handlers/types`, не от god MH.
-- [ ] Mob hit / player hit / quests UI smoke OK.
-
-### Prompt blob
+### Prompt blob (исторический)
 ```text
 SYSTEM: (вставь SYSTEM из docs/prompts/refactor-solid.md)
 
@@ -102,39 +101,24 @@ WORKSTREAM: WS0 — Stabilize seams
 
 ---
 
-## WS1 — MessageHandler → domain handlers (крупный серверный)
-
-### Goal
-**S + O:** `message-handler.service.ts` = thin router; доменная логика в handlers.
+## WS1 — MessageHandler → domain handlers — MOSTLY DONE
 
 ### Target layout
 ```
 server/game/game/handlers/
-  types.ts              # HandlerServices (+ узкие типы по мере надобности)
-  combat.handler.ts     # уже есть
-  skills.handler.ts     # table-driven: immunity/heal/fury/teleport/gravity
-  travel.handler.ts     # black hole + travel_lower_grade + movePlayerToSector*
-  quest-ws.handler.ts   # start_quest / cancel_quest (+ связанные notify)
-  social.handler.ts     # chat / tournament / request_exit
-  lifecycle.handler.ts  # update / player_dead / respawn* — EXTRACT ONLY
-  index.ts              # optional registry: type → handler
-message-handler.service.ts  # route only (~100–200 lines ideal; <400 OK)
+  types.ts
+  combat.handler.ts
+  skills.handler.ts
+  travel.handler.ts
+  quest-ws.handler.ts
+  social.handler.ts
+  lifecycle.handler.ts   # dead/respawn (+ после WS1f: update, tutorial)
+  world.handler.ts       # NEW in WS1f: pickup_collect, asteroid_destroy
+  index.ts               # optional registry
+message-handler.service.ts  # route only
 ```
 
-### Method
-1. Сначала **skills** (максимум дублирования boilerplate).
-2. Потом travel → social → quest-ws.
-3. **lifecycle последним** (death/vengeance рядом — только move, не rewrite).
-4. Строковые `message.type` не менять.
-5. Не «улучшать» death penalty / spawn immunity.
-
-### AC
-- [ ] Все бывшие ветки `message.type` всё ещё обрабатываются.
-- [ ] MH заметно короче; нет copy-paste skill handlers.
-- [ ] `yarn bots` / ручной smoke: farm, skill, BH или lower-grade, quest start/cancel.
-- [ ] Docs `server.md` + CHANGELOG.
-
-### Prompt blob
+### Prompt blob (исторический — полный WS1)
 ```text
 SYSTEM: (refactor-solid.md SYSTEM)
 Предварительно: WS0 должен быть уже сделан.
@@ -148,30 +132,52 @@ Smoke: mob kill, skill, quest, sector travel.
 
 ---
 
-## WS2 — Phaser socket dispatch (реальный, не stub)
+## WS1f — Finish MessageHandler pure router — **NEXT (server)**
 
 ### Goal
-**S + O:** `handleSocketMessage` (~450 строк) → `PhaserArena/socketDispatch.ts` с полным покрытием кейсов.
+**S + O:** в MH не остаётся private domain methods — только route.
 
 ### In scope
-- Все текущие `switch (msg.type)` кейсы из `PhaserArena.tsx`.
-- Узкий `SocketDispatchContext` (методы сцены + store access), **не `any` kitchen sink**.
-- Zod parse остаётся в `socketSchemas.ts`.
+- `handleUpdate` → `lifecycle.handler.ts` (механический перенос; spawn immunity **не** трогать).
+- `handleTutorialComplete` → `lifecycle.handler.ts`.
+- `handlePickupCollect` + `handleAsteroidDestroy` → новый `world.handler.ts` (или `world-interact.handler.ts`).
+- MH.handle = route-only (~100–180 lines). Optional: `handlers/index.ts` registry `type → handler`.
 
 ### Out of scope
-`update()` loop; NativeX; баланс.
-
-### Critical regression rule
-Запрещены stub’ы вроде `console.log("presence")` без реального хендлера.  
-Если кейс не перенёс — **не удаляй** его из сцены.
+Death %, vengeance, skills safe-zone rewrite, combat formulas, Phaser, store.
 
 ### AC
-- [ ] presence / world / self / death / player_update / quest_progress / teleport / exit / kill_flash / shot_result (и всё, что было) работают.
-- [ ] Quest `!` и sector quest info обновляются.
-- [ ] PhaserArena.tsx короче за счёт dispatch; `update()` не тронут.
-- [ ] docs/frontend.md + CHANGELOG.
+- [ ] В `message-handler.service.ts` нет `private handleUpdate|Pickup|Asteroid|Tutorial`.
+- [ ] Все бывшие `message.type` ветки всё ещё роутятся.
+- [ ] Docs `server.md` + CHANGELOG.
+- [ ] Smoke: move/`update`, pickup, asteroid, tutorial buff, die/respawn.
 
 ### Prompt blob
+```text
+SYSTEM: (docs/prompts/refactor-solid.md SYSTEM)
+Prerequisite: WS1 handlers already exist (skills/travel/quest-ws/social/lifecycle dead+respawn).
+
+WORKSTREAM: WS1f — Finish MessageHandler router only
+Move remaining private methods out of message-handler.service.ts WITHOUT behavior change:
+- handleUpdate → lifecycle.handler.ts (mechanical move; spawn immunity untouched)
+- handleTutorialComplete → lifecycle.handler.ts
+- handlePickupCollect + handleAsteroidDestroy → world.handler.ts (new file)
+MH.handle becomes route-only (~100–180 lines). Optional handlers/index registry.
+FORBIDDEN: death %, vengeance rewrite, skill safe-zone changes, protocol renames, Phaser, store.
+Docs server.md + CHANGELOG. Do not commit.
+Smoke: move, pickup, asteroid, tutorial buff, die/respawn.
+Say next: WS5a.
+```
+
+---
+
+## WS2 — Phaser socket dispatch — DONE
+
+One-liner `socketDispatch(payload, this)` + single parse in `PhaserArena/socketDispatch.ts`.
+
+Опциональный polish (не блокер WS5): явный object-ctx вместо передачи всей сцены `this` — только если отдельно попросит пользователь (**WS2g**, не в основной очереди).
+
+### Prompt blob (исторический)
 ```text
 SYSTEM: (refactor-solid.md SYSTEM)
 
@@ -184,94 +190,142 @@ Smoke: login, see remotes/mobs, take damage death overlay, quest progress, secto
 
 ---
 
-## WS3 — QuestButton SRP
+## WS3 — QuestButton SRP — DONE
 
-### Goal
-**S + I:** UI отдельно от availability math и WS send/retry.
-
-### Target
-- `src/lib/questAvailability.ts` (или `src/components/quests/…`) — canTake / timers
-- `src/lib/questActions.ts` — start/cancel via `getCurrentSocket`
-- `QuestButton.tsx` — modal/list only
-
-### AC
-- [ ] Badge `!` только если квест можно взять (текущие правила frontend.md).
-- [ ] Start/cancel/retry поведение то же.
-- [ ] Нет socket barrel как API для других кнопок (после WS0).
-
-### Prompt blob
-```text
-SYSTEM: (refactor-solid.md SYSTEM)
-
-WORKSTREAM: WS3 — QuestButton SRP
-Вынеси availability + WS actions из QuestButton.tsx в lib-модули.
-Компонент = UI. Правила ! badge не менять. Docs+CHANGELOG. Не коммить.
-```
+`src/lib/questAvailability.ts` + `src/lib/questActions.ts`; UI в `QuestButton.tsx`.
 
 ---
 
 ## WS4 — gameStore slices behind facade (осторожно)
 
 ### Goal
-**S:** разрезать монолит ~800 строк **без** смены публичного API.
+**S:** разрезать монолит **без** смены публичного API.
 
-### Method (обязательно)
-- Один слайс за сессию: сначала `auth`, потом `player`, потом `quests/ui`.
-- `gameStore.ts` / `useGameStore` остаются facade (реэкспорт).
-- Сохранить immer-style `set(s => …)` совместимость **или** явно заменить все call sites.
+### Method
+- Один слайс за сессию: **WS4A auth ✓** → **WS4B player** → **WS4C quests/ui**.
+- `gameStore.ts` / `useGameStore` = facade.
 - `previousLevel` до merge; mutation = `POST /api/mutation`; skills = `POST|PUT /api/skills`; trigger = `consume-energy` path как сейчас.
 
 ### Forbidden
-Повторять провальный rewrite с `/mutation/purchase` и потерей celebration.
+Повторять провальный rewrite с `/mutation/purchase` и потерей celebration.  
+**Не стартовать WS4B**, пока WS1f + WS5b не прошли smoke.
 
-### AC
-- [ ] Login/register/session cache OK.
-- [ ] Level-up celebration fires.
-- [ ] Mutation buy/upgrade + skill bar OK.
-- [ ] Types: `useGameStore((s) => s.…)` без смены call sites.
+### WS4A — DONE
+`store/slices/authSlice.ts`, cache key `kovax_user_cache`.
 
-### Prompt blob
+### Prompt blob — WS4B (позже)
 ```text
 SYSTEM: (refactor-solid.md SYSTEM)
+Prerequisite: WS1f + WS5b smoke green. User must confirm before this task.
 
-WORKSTREAM: WS4A — gameStore auth slice only
-Вынеси auth/session в store/slices/authSlice.ts; facade gameStore+useGameStore без смены API.
-Не трогай player/quests. Сохрани localStorage cache key kovax_user_cache.
-Запрещено ломать API paths. Docs+CHANGELOG. Не коммить.
-Smoke: login, refresh page session, logout.
+WORKSTREAM: WS4B — player slice ONLY
+Extract loadPlayer / applyPlayerUpdate / mutation+skill REST helpers into store/slices/playerSlice.ts.
+Facade gameStore+useGameStore unchanged. previousLevel BEFORE merge mandatory.
+FORBIDDEN: new API paths, celebration loss, touching authSlice, inventing /mutation/purchase.
+Docs+CHANGELOG. Do not commit.
+Smoke: login, load player, level-up celebration, buy/upgrade mutation, skill bar.
+Say next: WS4C.
 ```
 
-(Потом отдельные сессии: **WS4B player**, **WS4C quests/ui**.)
+### Prompt blob — WS4C (позже)
+```text
+SYSTEM: (refactor-solid.md SYSTEM)
+Prerequisite: WS4B done.
+
+WORKSTREAM: WS4C — quests/ui slice ONLY
+Extract activeQuests / sector quest info / exit countdown / kill flash / related setters
+into store/slices/uiSlice.ts (or questsSlice.ts). Facade unchanged.
+Do NOT touch auth or player REST. Docs+CHANGELOG. Do not commit.
+Smoke: quest !, sector change quest info, exit countdown, kill flash toast.
+Say next: WS6 (optional) or stop.
+```
 
 ---
 
-## WS5 — Phaser `update()` systems
+## WS5 — Phaser `update()` systems — **MAIN FRONTEND TRACK**
 
 ### Goal
-**S:** разрезать ~958-строчный `update()` на системы.
-
-### Suggested modules
-- `playerInputMovement.ts`
-- `localCombatFire.ts`
-- `skillEffectsTick.ts`
-- `worldInteract.ts` (pickups/BH proximity UI — без смены серверных правил)
+**S:** разрезать ~820-строчный `update()` на системы под `PhaserArena/`.
 
 ### Prerequisite
-WS2 зелёный.
+WS2 done ✓. Желательно WS1f зелёный перед долгим фронтовым циклом.
 
-### AC
-- [ ] Стрельба, safe zone block skills, fury/beam, death, low-health — как раньше.
-- [ ] Нет деградации input (chat focus / pause).
+### Порядок (строго одна буква / сессия)
 
-### Prompt blob
+| ID | Module | Scope |
+|----|--------|--------|
+| **WS5a** | `inputMovement.ts` (уже есть) | Дочистить дубли: safe-zone store/alpha и death notify — **один** источник правды (либо сцена, либо модуль, не оба). |
+| **WS5b** | `localCombatFire.ts` | Стрельба, continuous laser, block fire in safe zone |
+| **WS5c** | `skillEffectsTick.ts` | Buff texts, fury flame, skill key JustDown, expire `activeSkillEffect` |
+| **WS5d** | `hudWorldTick.ts` | Exit countdown, BH/safe-zone labels, low-health vignette |
+| **WS5e** | `remoteInterpolate.ts` | Remote interpolate + enemy depth/bars хвост из `update()` |
+
+### AC (каждый под-WS)
+- [ ] Поведение как раньше; числа/тайминги не менять.
+- [ ] Chat focus / pause / exit countdown не ломаются.
+- [ ] Docs `frontend.md` + CHANGELOG; сказать только следующий ID.
+
+### Prompt blob — WS5a
 ```text
 SYSTEM: (refactor-solid.md SYSTEM)
-Prerequisite: WS2 done.
+Prerequisite: WS2 done. inputMovement.ts already exists.
 
-WORKSTREAM: WS5 — Phaser update() systems
-Механически разрежь update() на модули под PhaserArena/; сцена делегирует.
-Не меняй combat numbers / immunity timing. Docs+CHANGELOG. Не коммить.
-Smoke: move, shoot mobs/players, use skill, enter safe zone (skills blocked), die/respawn.
+WORKSTREAM: WS5a — dedupe inputMovement vs scene update
+Remove duplicated safe-zone / death handling so there is ONE source of truth
+(prefer keep authoritative logic in inputMovement OR scene — not both overwriting store).
+Fix any remaining Date.now vs Phaser time.now mistakes in that path.
+Do NOT extract shooting yet. Docs+CHANGELOG. Do not commit.
+Smoke: move, safe zone translucency + skills disabled in zone, die once (no player_dead spam), respawn.
+Say next: WS5b.
+```
+
+### Prompt blob — WS5b
+```text
+SYSTEM: (refactor-solid.md SYSTEM)
+Prerequisite: WS5a done.
+
+WORKSTREAM: WS5b — localCombatFire only
+Mechanically extract shooting / continuous beam / fire-in-safe-zone block from PhaserArena.update()
+into PhaserArena/localCombatFire.ts. Scene delegates. Numbers/timings unchanged.
+Do NOT extract skills HUD or movement. Docs+CHANGELOG. Do not commit.
+Smoke: shoot mob, continuous laser, cannot shoot in safe zone, chat focus stops fire.
+Say next: WS5c.
+```
+
+### Prompt blob — WS5c
+```text
+SYSTEM: (refactor-solid.md SYSTEM)
+Prerequisite: WS5b done.
+
+WORKSTREAM: WS5c — skillEffectsTick only
+Extract skill effect ticks from update(): buff text timers, fury flame emitter, skill hotkey JustDown → triggerSkillSlot, clear expired activeSkillEffect.
+Into PhaserArena/skillEffectsTick.ts. Do not change mutation formulas. Docs+CHANGELOG. Do not commit.
+Smoke: activate speed/heal/fury/teleport UI timers; skill keys; fury visual.
+Say next: WS5d.
+```
+
+### Prompt blob — WS5d
+```text
+SYSTEM: (refactor-solid.md SYSTEM)
+Prerequisite: WS5c done.
+
+WORKSTREAM: WS5d — hudWorldTick only
+Extract exit countdown tick, black-hole countdown labels, safe-zone countdown label, low-health vignette/effects from update() into PhaserArena/hudWorldTick.ts.
+Docs+CHANGELOG. Do not commit.
+Smoke: exit button countdown, BH label, safe zone timer, low HP vignette.
+Say next: WS5e.
+```
+
+### Prompt blob — WS5e
+```text
+SYSTEM: (refactor-solid.md SYSTEM)
+Prerequisite: WS5d done.
+
+WORKSTREAM: WS5e — remoteInterpolate leftover
+Extract remaining remote interpolation / enemy depth+bars loop leftovers from update() into PhaserArena/remoteInterpolate.ts (or extend existing remotePlayers module).
+Goal: update() becomes a short orchestrator of system calls. Docs+CHANGELOG. Do not commit.
+Smoke: other players smooth move, enemy HP bars, local move+shoot still OK.
+Say next: WS4B (only after user confirms).
 ```
 
 ---
@@ -281,13 +335,28 @@ Smoke: move, shoot mobs/players, use skill, enter safe zone (skills blocked), di
 ### Goal
 **I + S:** не один kitchen-sink на всё.
 
-### Options (выбрать одну за сессию)
-- A: `PlayerRepository` + `QuestRepository` + тонкий `DbService` facade  
-- B: QuestService split: `QuestAvailability` vs `QuestProgress` vs `QuestReset`
+### Options (одна за сессию)
+- A: узкие ports `Pick<HandlerServices, …>` для skills/travel/social (без смены runtime wiring в container — только типы).
+- B: `combat.handler` → `combat-pve` + `combat-pvp` (механический split).
+- C: QuestService split: Availability vs Progress vs Reset.
+- D: `PlayerRepository` + `QuestRepository` + тонкий `DbService` facade.
 
 ### AC
 - [ ] Те же SQL/колонки; без смены schema.
 - [ ] Quests + auth + player load OK.
+
+### Prompt blob — WS6A (пример)
+```text
+SYSTEM: (refactor-solid.md SYSTEM)
+Prerequisite: WS5e done (or user explicitly prioritizes ISP).
+
+WORKSTREAM: WS6A — narrow handler ports (types only)
+For SkillsHandler / TravelHandler / SocialHandler define narrow port types
+(Pick or dedicated interfaces) in handlers/types.ts; wire constructors to those types.
+Do NOT change method bodies or SQL. Docs+CHANGELOG. Do not commit.
+Smoke: skill, BH travel, chat.
+Say next: WS6B or stop.
+```
 
 ---
 
@@ -302,15 +371,16 @@ Smoke: move, shoot mobs/players, use skill, enter safe zone (skills blocked), di
 - Keeper select UI  
 - NativeX live path  
 - Rename WS protocol strings  
+- Skills safe-zone «упрощения»  
 
 ---
 
 ## Как давать агенту
 
 1. Вставь **SYSTEM**.  
-2. Вставь **один** WORKSTREAM prompt blob.  
+2. Вставь **один** WORKSTREAM prompt blob (сейчас: **WS1f** или **WS5a**).  
 3. Напиши: `do only this workstream; stop when AC met`.  
 4. После ревью человеком — следующий WS.
 
-Для слабой модели дроби WS1 на WS1a skills / WS1b travel / …  
-Для сильной — WS1 целиком ок, если AC и smoke жёсткие.
+Для слабой модели → [`refactor-devstral-small.md`](./refactor-devstral-small.md) (`DS-*`).  
+Для сильной — WS1f целиком, затем по одному WS5*.

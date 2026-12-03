@@ -63,23 +63,31 @@ export interface InputMovementContext {
   lowHealthBarPulseTweenIsPlaying?: () => boolean;
   tweens?: Phaser.Tweens.TweenManager;
   deathNotified: boolean;
+  setDeathNotified: (value: boolean) => void;
   socket?: WebSocket;
 }
 
+export type InputMovementResult = {
+  aimRotation: number;
+  isDead: boolean;
+};
+
 /**
- * Constants for movement and game mechanics
+ * Constants for movement and game mechanics (must match PhaserArena scene)
  */
 const MOVE_SPEED = 180;
 const SpaceArenaScene = {
-  LOW_HEALTH_THRESHOLD: 0.4,
-  LOW_HEALTH_SPEED_BOOST: 1.8,
+  LOW_HEALTH_THRESHOLD: 0.25,
+  LOW_HEALTH_SPEED_BOOST: 1.12,
 } as const;
 
 /**
  * Handles input and movement logic for the player.
  * This function extracts and centralizes all movement-related code from update().
  */
-export function handleInputMovement(context: InputMovementContext): number {
+export function handleInputMovement(
+  context: InputMovementContext
+): InputMovementResult {
   let { aimRotation } = context;
 
   const {
@@ -96,6 +104,7 @@ export function handleInputMovement(context: InputMovementContext): number {
     lastWorldGravityPits,
     healthBar,
     furyFlameEmitter,
+    isInvulnerable,
     isChatInputFocused,
     isInsideAnyGravityPitExcludingOwner,
     isInsideSafeZone,
@@ -105,6 +114,7 @@ export function handleInputMovement(context: InputMovementContext): number {
     lowHealthBarPulseTweenIsPlaying,
     tweens,
     deathNotified,
+    setDeathNotified,
     socket,
   } = context;
 
@@ -113,13 +123,14 @@ export function handleInputMovement(context: InputMovementContext): number {
   // Safe zone: update store so skills are disabled when inside
   const zone = lastWorldSafeZone;
   const zoneActive = zone && (zone.expiresAt ?? 0) > now;
-  const inSafeZone = zoneActive && isInsideSafeZone(zone, player.x, player.y);
-  gameStore.getState().setPlayerInSafeZone(!!inSafeZone);
+  const inSafeZone = !!(zoneActive && isInsideSafeZone(zone, player.x, player.y));
+  gameStore.getState().setPlayerInSafeZone(inSafeZone);
+  player.setAlpha(inSafeZone ? 0.35 : isInvulnerable() ? 0.55 : 1);
 
   // Chat focus: freeze local movement (parent may also early-return)
   if (isChatInputFocused()) {
     player.setVelocity(0, 0);
-    return aimRotation;
+    return { aimRotation, isDead: false };
   }
 
   // Player death handling
@@ -144,22 +155,18 @@ export function handleInputMovement(context: InputMovementContext): number {
     }
     if (!deathNotified && socket?.readyState === WebSocket.OPEN) {
       socket.send(JSON.stringify({ type: "player_dead" }));
-      // We can't update deathNotified here as it's passed from parent
+      setDeathNotified(true);
     }
-    if (!player) {
-      return aimRotation;
-    }
-    const playerRef = player;
-    if (playerRef && playerRef.scene) {
-      playerRef.setVelocity(0, 0);
-      playerRef.setVisible(true);
-      playerRef.play(getShipBlindAnim(gameStore.getState().user?.shipChoice), true);
-      const body = playerRef.body as Phaser.Physics.Arcade.Body | null;
+    if (player?.scene) {
+      player.setVelocity(0, 0);
+      player.setVisible(true);
+      player.play(getShipBlindAnim(gameStore.getState().user?.shipChoice), true);
+      const body = player.body as Phaser.Physics.Arcade.Body | null;
       if (body) {
         body.enable = false;
       }
     }
-    return aimRotation;
+    return { aimRotation, isDead: true };
   }
 
   // Movement controls
@@ -218,12 +225,12 @@ export function handleInputMovement(context: InputMovementContext): number {
   }
 
   if (!player) {
-    return aimRotation;
+    return { aimRotation, isDead: false };
   }
 
   const body = player.body as Phaser.Physics.Arcade.Body | null;
   if (!body) {
-    return aimRotation;
+    return { aimRotation, isDead: false };
   }
 
   player.setMaxVelocity(
@@ -325,5 +332,5 @@ export function handleInputMovement(context: InputMovementContext): number {
     }
   }
 
-  return aimRotation;
+  return { aimRotation, isDead: false };
 }

@@ -2,11 +2,27 @@
 
 Промпты под **Devstral Small 2**: короткие задачи, 1 тема / сессия, только механический перенос.
 
-- Не давай модели весь SOLID WS1 целиком — используй **DS-*** ниже.
-- Крупная карта: [`refactor-solid.md`](./refactor-solid.md).
+- Не давай модели весь SOLID WS1/WS5 целиком — используй **DS-*** ниже.
+- Крупная карта + status board: [`refactor-solid.md`](./refactor-solid.md).
 - Ещё мельче / уже частично сделано: [`refactor-qwen.md`](./refactor-qwen.md).
 
 **Как запускать:** скопируй `SYSTEM` + **один** `DS-xx`. В конце: `do only this task; stop`.
+
+---
+
+## Status board (аудит)
+
+| ID | Статус | Notes |
+|----|--------|-------|
+| DS-0a…0c | **done** | globalSocket, HandlerServices types, Combat singleton |
+| DS-1a…1g | **done** | MH pure router + world-interact |
+| DS-2a…2d | **done** | checklist + socketDispatch; scene one-liner |
+| DS-3a…3b | **done** | questAvailability + questActions |
+| DS-4a…4b | **done** | gamestore-api.md + authSlice |
+| DS-4c | **next after smoke** | player slice — only after user confirm |
+| DS-5a…5e | **done** | update systems extracted (follow-up fixes applied)
+
+**Старт сейчас:** smoke + user confirm → `DS-4c` (или stop).
 
 ---
 
@@ -15,7 +31,7 @@
 ```text
 You are a careful refactoring agent for Kovax_Game (TypeScript).
 
-READ FIRST (in order): AGENTS.md → docs/conventions.md → only the files listed in the task.
+READ FIRST (in order): AGENTS.md → docs/conventions.md → docs/prompts/refactor-devstral-small.md Status board → only the files listed in the task.
 Do NOT scan the whole repo.
 
 RULES:
@@ -29,6 +45,7 @@ RULES:
 - After code: update matching docs/* + CHANGELOG.md [Unreleased].
 - Do NOT git commit unless the user explicitly asks.
 - Mechanical move only. No “improvements”, no new features, no mass prettier.
+- Do NOT invert or “simplify” skill safe-zone checks (already regressed once).
 - If unclear or risky: STOP and ask. Do not guess.
 
 OUTPUT FORMAT (required):
@@ -36,6 +53,7 @@ OUTPUT FORMAT (required):
 2) Files modified/added/deleted
 3) Manual smoke checks (1–3 bullets)
 4) Say only: "Next: DS-xx" (the next id from the prompt file) — no big redesign pitch.
+If task already done in repo: write "already done" + proof (grep/paths) and stop.
 ```
 
 ---
@@ -43,77 +61,230 @@ OUTPUT FORMAT (required):
 ## Очередь для Devstral (строго по порядку)
 
 ```
-DS-0a → DS-0b → DS-0c → DS-1a → DS-1b → DS-1c → DS-1d → DS-1e
-  → DS-2a → DS-2b → DS-3a → DS-4a → …
+DS-0a ✓ → DS-0b ✓ → DS-0c ✓ → DS-1a ✓ → DS-1b ✓ → DS-1c ✓ → DS-1d ✓ → DS-1e ✓/partial
+  → DS-1f → DS-1g
+  → DS-2a ✓ → DS-2b ✓ → DS-2c ✓ → DS-2d ✓
+  → DS-3a ✓ → DS-3b ✓ → DS-4a ✓ → DS-4b ✓
+  → DS-5a → DS-5b → DS-5c → DS-5d → DS-5e
+  → DS-4c (player slice, user confirm) → …
 ```
 
-Не перескакивай. Если задача уже сделана в репо — напиши «already done» + proof (grep/paths) и остановись.
+Не перескакивай. Если задача уже сделана — «already done» + proof и стоп.
 
 ---
 
-## DS-0a — Socket imports → globalSocket only
+## DS-0a — Socket imports → globalSocket only — DONE
 
 ```text
 SYSTEM: (paste SYSTEM above)
 
 TASK DS-0a:
 Goal: every live HUD/tutorial WS import uses src/lib/globalSocket.ts only.
-
-Do:
-1) Grep getCurrentSocket|getGlobalSocket|setGlobalSocket under src/
-2) Change TournamentButton, SectorButton, useTutorial, lib/tutorial, and any Phaser dynamic import to import from @/lib/globalSocket (or relative to that file).
-3) Remove QuestButton as the socket API barrel for others (QuestButton may still re-export temporarily OR delete re-exports if unused — prefer delete if grep is clean).
-4) Docs/frontend.md one line + CHANGELOG [Unreleased].
-
-Do NOT touch server/, PhaserArena handleSocketMessage body, store, NativeX.
-
-Done when: no other feature file imports socket helpers from QuestButton; behavior unchanged.
+… (historical — if already true, report already done)
 ```
 
 ---
 
-## DS-0b — Move HandlerServices type out of message-handler
+## DS-0b — Move HandlerServices type — DONE
+
+---
+
+## DS-0c — CombatHandler singleton — DONE
+
+---
+
+## DS-1a — Extract skill handlers — DONE
+
+---
+
+## DS-1b — Extract travel handlers — DONE
+
+---
+
+## DS-1c — Extract quest WS handlers — DONE
+
+---
+
+## DS-1d — Extract social handlers — DONE
+
+---
+
+## DS-1e — Extract lifecycle (move only) — PARTIAL
+
+`player_dead` / `respawn*` уже в `lifecycle.handler.ts`.  
+`update` всё ещё в MH → закрывается **DS-1f**.
 
 ```text
 SYSTEM: (paste SYSTEM)
 
-TASK DS-0b:
-Goal: HandlerServices lives in server/game/game/handlers/types.ts; combat does not import message-handler.service.ts.
-
-Do:
-1) Create server/game/game/handlers/types.ts with the HandlerServices interface (cut from message-handler.service.ts).
-2) Update message-handler.service.ts and handlers/combat.handler.ts imports.
-3) Ensure no circular import (types file must not import message-handler).
-4) Docs/server.md short note + CHANGELOG.
-
-Do NOT move handler methods yet. Do NOT change combat logic.
-
-Done when: tsc-friendly imports; combat.handler imports ./types (or handlers/types), not message-handler.service.
+TASK DS-1e:
+Goal: update / player_dead / respawn / respawn_vengeance routing → handlers/lifecycle.handler.ts by MECHANICAL MOVE only.
+FORBIDDEN: changing death %, vengeance timers, spawn immunity numbers.
+If dead/respawn already moved but update remains: write "partially done" and say Next: DS-1f. Do not start DS-1f unless this task asked only for remaining update — prefer stop.
 ```
 
 ---
 
-## DS-0c — CombatHandler singleton
+## DS-1f — Move `update` + `tutorial_complete` into lifecycle — **NEXT**
 
 ```text
 SYSTEM: (paste SYSTEM)
+Prerequisite: lifecycle.handler.ts exists with dead/respawn.
 
-TASK DS-0c:
-Goal: MessageHandlerService constructs one CombatHandler and reuses it (no new CombatHandler(services) per hit).
-
-Do:
-1) Open message-handler.service.ts; find all `new CombatHandler`.
-2) Store instance on the service (ctor or field init); call that instance in enemy_hit/player_hit branches.
-3) CHANGELOG one line.
-
-Do NOT edit combat.handler.ts logic.
-
-Done when: only one construction site; hit routing unchanged.
+TASK DS-1f:
+Goal: mechanically move handleUpdate + handleTutorialComplete from message-handler.service.ts into lifecycle.handler.ts.
+MH only routes message.type "update" and "tutorial_complete" to lifecycle.
+FORBIDDEN: changing spawn immunity numbers/branches; death/vengeance; skills; Phaser; store.
+Docs server.md + CHANGELOG.
+Done when: no private handleUpdate/Tutorial in MH; move + tutorial buff still work.
+Smoke: walk (presence update), finish tutorial shield if available.
+Next: DS-1g
 ```
 
 ---
 
-## DS-1a — Extract skill handlers only (table-driven)
+## DS-1g — Extract pickup + asteroid into world.handler
+
+```text
+SYSTEM: (paste SYSTEM)
+Prerequisite: DS-1f done.
+
+TASK DS-1g:
+Goal: move handlePickupCollect + handleAsteroidDestroy into server/game/game/handlers/world.handler.ts (new).
+Wire MH router. Mechanical move only.
+FORBIDDEN: loot table / XP changes; combat; travel.
+Docs server.md + CHANGELOG.
+Done when: MH has no pickup/asteroid private methods; MH is route-only for those types.
+Smoke: collect pickup, break asteroid.
+Next: DS-5a
+```
+
+---
+
+## DS-2a — List Phaser socket cases — DONE
+
+See `docs/prompts/phaser-socket-cases.md`.
+
+---
+
+## DS-2b / DS-2c / DS-2d — Phaser dispatch move — DONE
+
+`PhaserArena.handleSocketMessage` → `socketDispatch(payload, this)`; single parse inside dispatch.
+
+---
+
+## DS-3a / DS-3b — QuestButton extract — DONE
+
+`src/lib/questAvailability.ts`, `src/lib/questActions.ts`.
+
+---
+
+## DS-4a / DS-4b — store docs + authSlice — DONE
+
+`docs/prompts/gamestore-api.md`, `src/store/slices/authSlice.ts`.
+
+---
+
+## DS-4c — gameStore player slice (позже, high caution)
+
+```text
+SYSTEM: (paste SYSTEM)
+Prerequisite: DS-5b smoke OK. User must confirm before this task.
+
+TASK DS-4c:
+Extract ONLY player load/update/mutation/skill REST into store/slices/playerSlice.ts.
+Facade gameStore+useGameStore unchanged. previousLevel BEFORE merge.
+Keep API paths exactly (POST /api/mutation, skills consume-energy path).
+FORBIDDEN: /mutation/purchase invention; touching authSlice; celebration loss.
+Docs + CHANGELOG.
+Smoke: login, load player, level-up celebration, mutation buy/upgrade, skill bar.
+Next: stop (or ask user for DS-4d quests/ui).
+```
+
+---
+
+## DS-5a — Deduplicate inputMovement vs scene — **after DS-1g**
+
+```text
+SYSTEM: (paste SYSTEM)
+Prerequisite: DS-1g done (or MH router already complete). inputMovement.ts exists.
+
+TASK DS-5a:
+Goal: remove duplicated safe-zone / death handling between PhaserArena.update() and inputMovement.ts.
+One source of truth only (do not let both overwrite setPlayerInSafeZone with different clocks).
+Ensure wall-clock Date.now() for zone/skill expiry (not Phaser time.now).
+Do NOT extract shooting. Docs frontend.md + CHANGELOG.
+Smoke: move, safe zone alpha + skills blocked in zone, single player_dead on death, respawn.
+Next: DS-5b
+```
+
+---
+
+## DS-5b — Extract localCombatFire only
+
+```text
+SYSTEM: (paste SYSTEM)
+Prerequisite: DS-5a done.
+
+TASK DS-5b:
+Mechanically extract shooting / continuous beam / safe-zone fire block from PhaserArena.update()
+into PhaserArena/localCombatFire.ts. Scene delegates. Numbers/timings unchanged.
+Do NOT extract skill HUD ticks. Docs + CHANGELOG.
+Smoke: shoot mob, continuous laser, no fire in safe zone, chat focus stops fire.
+Next: DS-5c
+```
+
+---
+
+## DS-5c — Extract skillEffectsTick only
+
+```text
+SYSTEM: (paste SYSTEM)
+Prerequisite: DS-5b done.
+
+TASK DS-5c:
+Extract from update(): buff text timers, fury flame, skill hotkeys JustDown → triggerSkillSlot, clear expired activeSkillEffect
+into PhaserArena/skillEffectsTick.ts. No formula changes. Docs + CHANGELOG.
+Smoke: skill keys, fury visual, buff countdown texts.
+Next: DS-5d
+```
+
+---
+
+## DS-5d — Extract hudWorldTick only
+
+```text
+SYSTEM: (paste SYSTEM)
+Prerequisite: DS-5c done.
+
+TASK DS-5d:
+Extract exit countdown tick, BH countdown labels, safe-zone countdown label, low-health vignette
+into PhaserArena/hudWorldTick.ts. Docs + CHANGELOG.
+Smoke: exit countdown, BH label, safe zone timer, low HP vignette.
+Next: DS-5e
+```
+
+---
+
+## DS-5e — Extract remoteInterpolate leftover
+
+```text
+SYSTEM: (paste SYSTEM)
+Prerequisite: DS-5d done.
+
+TASK DS-5e:
+Extract remaining remote interpolation / enemy depth+HP bar loop from update()
+into PhaserArena/remoteInterpolate.ts (or extend remotePlayers module).
+Goal: update() is a short orchestrator. Docs + CHANGELOG.
+Smoke: remotes smooth, enemy bars, local move+shoot OK.
+Next: stop (ask user before DS-4c).
+```
+
+---
+
+## Исторические полные тексты (reference)
+
+### DS-1a (skills) — original
 
 ```text
 SYSTEM: (paste SYSTEM)
@@ -121,217 +292,30 @@ Prerequisite: DS-0a–0c done (or already true in repo).
 
 TASK DS-1a:
 Goal: move the five nearly identical skill_* handlers from message-handler into server/game/game/handlers/skills.handler.ts without behavior change.
-
-Do:
-1) Identify skill_immunity, skill_healing, skill_fury, skill_teleport, skill_gravity_pit handlers.
-2) Extract to skills.handler.ts; prefer a small table/map for shared safe-zone + spawn-immunity + playstyle bookkeeping; keep per-skill differences.
-3) message-handler only delegates those message.type branches.
-4) Do NOT touch travel/quests/death/combat.
-5) Docs/server.md + CHANGELOG.
-
-Done when: those 5 types still work; MH shorter; no protocol renames.
-Smoke note: use one skill in-game if possible.
+Prefer a small table/map for shared safe-zone + spawn-immunity + playstyle bookkeeping.
+MH only delegates. Do NOT touch travel/quests/death/combat.
+Docs/server.md + CHANGELOG.
 ```
 
----
-
-## DS-1b — Extract travel handlers only
-
-```text
-SYSTEM: (paste SYSTEM)
-
-TASK DS-1b:
-Goal: move use_black_hole + travel_lower_grade (+ helper movePlayerToSector* used only by them) into handlers/travel.handler.ts.
-
-Do:
-1) Cut those methods/branches only.
-2) Wire MH router to travel handler.
-3) Do NOT edit death penalty or quest completion.
-4) Docs + CHANGELOG.
-
-Done when: black hole and lower-grade travel still work; types unchanged.
-```
-
----
-
-## DS-1c — Extract quest WS handlers only
-
-```text
-SYSTEM: (paste SYSTEM)
-
-TASK DS-1c:
-Goal: start_quest + cancel_quest (+ immediate related notifies already in those methods) → handlers/quest-ws.handler.ts.
-
-Do NOT move combat-side quest completion. Docs + CHANGELOG.
-Done when: start/cancel quest UI still works; badge rules untouched.
-```
-
----
-
-## DS-1d — Extract social handlers only
-
-```text
-SYSTEM: (paste SYSTEM)
-
-TASK DS-1d:
-Goal: chat + tournament + request_exit branches → handlers/social.handler.ts.
-Docs + CHANGELOG. No protocol renames.
-Done when: chat send, tournament panel, exit countdown still work.
-```
-
----
-
-## DS-1e — Extract lifecycle (move only)
-
-```text
-SYSTEM: (paste SYSTEM)
-
-TASK DS-1e:
-Goal: update / player_dead / respawn / respawn_vengeance routing → handlers/lifecycle.handler.ts by MECHANICAL MOVE only.
-
-FORBIDDEN: changing death %, vengeance timers, spawn immunity numbers, or “simplifying” branches.
-Docs + CHANGELOG.
-Done when: die/respawn/vengeance respawn behave identically; MH is mostly a router.
-```
-
----
-
-## DS-2a — List Phaser socket cases (no big move yet)
-
-```text
-SYSTEM: (paste SYSTEM)
-
-TASK DS-2a (analysis + thin prep only):
-1) In PhaserArena.tsx handleSocketMessage, list every msg.type case in a short markdown comment or docs note under docs/prompts/ (or a checklist in CHANGELOG is NOT enough — put checklist in docs/prompts/phaser-socket-cases.md).
-2) Do NOT create stub socketDispatch that drops cases.
-3) Optionally create PhaserArena/socketDispatch.ts with ONLY the parse + switch skeleton that calls back into existing private methods via ctx — but EVERY case must still call real logic (even if still on the scene). Prefer: only write the checklist file if moving is too big.
-
-Prefer for Small 2: **checklist file only** this session.
-Done when: complete case list exists; no behavior change.
-```
-
----
-
-## DS-2b — Move ONE Phaser case family
+### DS-2b (presence/world/self) — original
 
 ```text
 SYSTEM: (paste SYSTEM)
 Prerequisite: DS-2a checklist exists.
 
 TASK DS-2b:
-Move ONLY these inbound types into PhaserArena/socketDispatch.ts with full real handlers (via ctx):
-- presence
-- world
-- self
-
-All other cases stay in PhaserArena.tsx for now (keep calling them).
-FORBIDDEN: console.log-only stubs.
+Move ONLY presence, world, self into PhaserArena/socketDispatch.ts with full real handlers.
+FORBIDDEN: console.log-only stubs. Other cases stay in scene.
 Docs + CHANGELOG.
-Smoke: see other players/mobs, self buffs/position from server.
-Next would be DS-2c for death/player_update/quest_progress (tell user; do not do it now).
 ```
-
----
-
-## DS-2c — Phaser dispatch: death + player_update + quest_progress
-
-```text
-SYSTEM: (paste SYSTEM)
-
-TASK DS-2c:
-Move death, player_update, quest_progress (and sector quest info updates that live in those cases) into socketDispatch with FULL logic.
-Keep level-up celebration / previousLevel behavior.
-No stubs. Docs + CHANGELOG.
-Smoke: take damage, level up if possible, quest ! / progress UI.
-```
-
----
-
-## DS-2d — Phaser dispatch: remaining cases
-
-```text
-SYSTEM: (paste SYSTEM)
-
-TASK DS-2d:
-Move ALL remaining handleSocketMessage cases into socketDispatch per DS-2a checklist.
-PhaserArena.handleSocketMessage becomes a one-liner delegate.
-Verify checklist is empty. Docs + CHANGELOG.
-```
-
----
-
-## DS-3a — QuestButton: extract availability only
-
-```text
-SYSTEM: (paste SYSTEM)
-
-TASK DS-3a:
-Extract quest canTake / list building / reset time helpers from QuestButton.tsx into src/lib/questAvailability.ts.
-QuestButton imports helpers; UI stays. Badge ! rules unchanged (only if can start).
-Docs + CHANGELOG.
-Do NOT move WS send yet.
-```
-
----
-
-## DS-3b — QuestButton: extract WS actions
-
-```text
-SYSTEM: (paste SYSTEM)
-
-TASK DS-3b:
-Extract start/cancel/retry socket sends into src/lib/questActions.ts using getCurrentSocket from lib/globalSocket.
-QuestButton UI calls those functions. Docs + CHANGELOG.
-```
-
----
-
-## DS-4a — gameStore: document public API only (no split)
-
-```text
-SYSTEM: (paste SYSTEM)
-
-TASK DS-4a:
-Write docs/prompts/gamestore-api.md listing public GameStore fields/methods grouped by auth / player / skills / ui / audio.
-Do NOT split files this session.
-Done when: doc exists; no code behavior change (docs+CHANGELOG only OK).
-```
-
----
-
-## DS-4b — gameStore auth slice behind facade (high caution)
-
-```text
-SYSTEM: (paste SYSTEM)
-Prerequisite: DS-4a doc exists. User must confirm before this task.
-
-TASK DS-4b:
-Extract ONLY auth/session methods into src/store/slices/authSlice.ts.
-gameStore.ts remains facade; useGameStore API unchanged.
-Keep localStorage key kovax_user_cache.
-Keep /api/auth/* paths exactly.
-FORBIDDEN: inventing /api/auth/restore if unused; breaking login.
-Docs + CHANGELOG.
-Smoke: login, refresh, logout.
-```
-
----
-
-## DS-5 — Phaser update() — do NOT start until DS-2d done
-
-When ready, split into micro-tasks yourself as:
-- DS-5a input/movement only
-- DS-5b local shooting only
-- DS-5c skill effect ticks only  
-
-Each session = one letter. Same SYSTEM. Mechanical extract only.
 
 ---
 
 ## Что НЕ давать Devstral Small 2 одной сессией
 
-- Весь WS1 / весь Phaser dispatch / весь store rewrite
+- Весь WS1 / весь Phaser dispatch / весь store rewrite / весь WS5
 - Death penalty «упростить»
+- Skills safe-zone «улучшить»
 - NativeX починка кодировки «заодно»
 - Docker/CI «почини деплой» без лога ошибки (отдельный prompt ниже)
 
@@ -363,4 +347,4 @@ OUTPUT: root cause (1–2 sentences), fix, files changed, how to re-run CI.
 | Сильная модель | `refactor-solid.md` — `WS*` |
 | Очень слабая Flash | `refactor-qwen.md` — `BATCH*` |
 
-Старт сейчас: **`DS-0a`**.
+**Старт сейчас:** `DS-1f` (сильная модель: `WS1f`).

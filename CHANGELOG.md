@@ -15,6 +15,15 @@ When shipping a release: bump `package.json` `version`, add a section here, upda
 
 ## [Unreleased]
 
+### Changed
+
+- Agent prompts: status board marks WS1f + WS5 systems done; next is WS4B/DS-4c after smoke
+- PhaserArena `update()` systems: `inputMovement`, `localCombatFire`, `skillEffectsTick`, `hudWorldTick`, `remoteInterpolate`; MessageHandler is pure router via `lifecycle` + `world-interact` handlers
+
+### Fixed
+
+- Refactor follow-up (WS5): `deathNotified` now set (no `player_dead` spam); dead players no longer keep shooting; safe-zone player alpha restored; low-HP heartbeat/shake setters; spawn-immunity buff label; low-health speed boost constants restored to 0.25/1.12; broken `remoteInterpolate` tween syntax replaced with re-export of `remotePlayers.interpolateRemotePlayers`
+
 ### Fixed
 
 - Refactor follow-up: skills safe-zone gate was inverted (skills worked inside zone / blocked outside); restore original allow-when-outside semantics + immunity `sendSelfUpdate`
@@ -25,6 +34,8 @@ When shipping a release: bump `package.json` `version`, add a section here, upda
 ### Added
 
 - `src/store/slices/authSlice.ts` extracted auth methods: `loadSession`, `login`, `logout`, `register`, `setNickname`
+- `PhaserArena/socketDispatch.ts`: consolidated `handleSocketMessage` into single delegate with `SocketDispatchContext` (removed double Zod parse, narrowed context)
+- `PhaserArena.tsx`: `handleSocketMessage` now delegates to `socketDispatch` with narrow context (mechanical extract, no logic change)
 
 ### Changed
 
@@ -249,6 +260,7 @@ Next.js removed. The client is a Vite + React SPA hosted by the game process.
 - Partial migration from React to native JS started
 - React components in `src/components/` remain alongside nativeX versions
 - `nativeX/` prefix for CSS classes (configurable via `cssPrefix`)
+- MessageHandlerService refactored: moved `handleUpdate` and `handleTutorialComplete` to `LifecycleHandler`, and `handlePickupCollect`/`handleAsteroidDestroy` to new `WorldInteractHandler`
 
 ### Planned
 

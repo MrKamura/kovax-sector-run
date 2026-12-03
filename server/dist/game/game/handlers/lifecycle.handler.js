@@ -3,9 +3,10 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.LifecycleHandler = void 0;
 const utils_1 = require("../utils");
 const constants_1 = require("../../config/constants");
+const keeperBase_1 = require("../../shared/keeperBase");
 /**
  * Lifecycle-specific message handlers extracted from MessageHandlerService
- * Handles player_dead, respawn, and respawn_vengeance message types
+ * Handles player_dead, respawn, respawn_vengeance, update, and tutorial_complete message types
  */
 class LifecycleHandler {
     constructor(services) {
@@ -287,6 +288,69 @@ class LifecycleHandler {
             lastPositionAt: new Date().toISOString(),
         }, services.presence);
         services.broadcast.sendSelfUpdate(user.id, { serverTime: Date.now(), invulnerableUntil }, services.presence);
+    }
+    /**
+     * Helper to start spawn immunity if needed
+     */
+    startSpawnImmunityIfNeeded(entry, userId, services) {
+        if (!entry || entry.invulnerableUntil < constants_1.SPAWN_IMMUNITY_UNTIL_FIRST_ACTION)
+            return;
+        const now = Date.now();
+        entry.invulnerableUntil = now + constants_1.SPAWN_IMMUNITY_AFTER_ACTION_MS;
+        services.presence.setEntry(userId, entry);
+        services.broadcast.sendSelfUpdate(userId, { serverTime: now, invulnerableUntil: entry.invulnerableUntil }, services.presence);
+    }
+    /**
+     * Handle player update (position, rotation, etc.)
+     */
+    async handleUpdate(user, message, services) {
+        const next = services.presence.getEntry(user.id);
+        if (!next)
+            return;
+        this.startSpawnImmunityIfNeeded(next, user.id, services);
+        const newX = Number.isFinite(Number(message.x)) ? Number(message.x) : next.x;
+        const newY = Number.isFinite(Number(message.y)) ? Number(message.y) : next.y;
+        const moved = newX !== next.x || newY !== next.y;
+        if (moved)
+            this.startSpawnImmunityIfNeeded(next, user.id, services);
+        next.x = newX;
+        next.y = newY;
+        next.rotation = Number.isFinite(Number(message.rotation)) ? Number(message.rotation) : next.rotation;
+        next.shipChoice = keeperBase_1.BASE_KEEPER_ID;
+        const level = Number(message.level);
+        const health = Number(message.health);
+        const maxHealth = Number(message.maxHealth);
+        const firingAt = message.firingAt == null ? null : Number(message.firingAt ?? 0);
+        if (Number.isFinite(health) && health >= 0)
+            next.health = health;
+        if (Number.isFinite(maxHealth) && maxHealth > 0)
+            next.maxHealth = maxHealth;
+        if (Number.isFinite(level) && level > 0)
+            next.level = level;
+        next.firingAt = Number.isFinite(firingAt) ? firingAt : null;
+        next.updatedAt = Date.now();
+        services.presence.setEntry(user.id, next);
+        if (next.sectorId)
+            services.broadcast.broadcastPresence(next.sectorId, services.presence);
+        const now = Date.now();
+        if (now - next.lastSavedAt > 2000) {
+            next.lastSavedAt = now;
+            void services.player.savePlayerPosition(next, services.db);
+        }
+    }
+    /**
+     * Handle tutorial completion
+     */
+    async handleTutorialComplete(user, message, services) {
+        const entry = services.presence.getEntry(user.id);
+        if (!entry)
+            return;
+        const durationMs = Math.min(15000, Math.max(5000, Number(message.durationMs) || 10000));
+        entry.invulnerableUntil = Date.now() + durationMs;
+        services.presence.setEntry(user.id, entry);
+        if (entry.sectorId)
+            services.broadcast.broadcastPresence(entry.sectorId, services.presence);
+        services.broadcast.sendSelfUpdate(user.id, { serverTime: Date.now(), invulnerableUntil: entry.invulnerableUntil }, services.presence);
     }
 }
 exports.LifecycleHandler = LifecycleHandler;

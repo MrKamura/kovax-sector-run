@@ -1,69 +1,65 @@
 import { gameStore } from "@/store/gameStore";
-import { parseSocketMessage } from "./socketSchemas";
+import { parseSocketMessage, type SocketMessage } from "./socketSchemas";
+import type Phaser from "phaser";
 
 /**
- * Context type for death message handler.
- * Provides access to game store for setting death info.
+ * Narrow context interface for socket dispatch.
+ * Contains only the methods needed by handlers, not a kitchen-sink of scene properties.
  */
-export interface DeathPayloadContext {
-  applyPlayerDamage?: (amount: number, damagePlayerAction: (amount: number) => void) => void;
-  health: number;
-  updateHealthBar?: () => void;
-  audioManager?: {
-    playShipHitSound?: () => void;
-    playDeathSound?: () => void;
-    playLevelUpFanfare?: () => void;
-  };
-  cameras?: {
-    main?: {
-      shake?: (duration: number, intensity: number) => void;
-    };
-  };
-  time?: {
-    now?: number;
-    delayedCall?: (delay: number, callback: () => void) => void;
-  };
-  player?: Phaser.Physics.Arcade.Sprite;
-  levelUpEmitters?: any[];
-  add?: Phaser.GameObjects.GameObjectFactory;
-  tweens?: Phaser.Tweens.TweenManager;
-  lastDamageAt?: number;
-  isInvulnerable?: () => boolean;
-}
-
-/**
- * Context type for player_update message handler.
- * Provides access to game store and player state updates.
- */
-export interface PlayerUpdatePayloadContext {
-  appliedServerPosition: boolean;
-  health: number;
-  maxHealth: number;
-  player?: Phaser.Physics.Arcade.Sprite;
-  updateHealthBar?: () => void;
-  triggerLevelUpEffects?: (celebration: { level: number; previousLevel: number }) => void;
-  playTeleportOutEffect?: (x: number, y: number) => void;
-  playTeleportInEffect?: (x: number, y: number) => void;
-}
-
-/**
- * Context type for quest_progress message handler.
- * Provides access to game store for quest management.
- */
-export interface QuestProgressPayloadContext {
-  currentSectorId?: string | null;
-}
-
-/**
- * Context type for 'presence' socket message handler.
- * Provides access to presence-related methods and state.
- */
-export interface PresencePayloadContext {
+export interface SocketDispatchContext {
+  // Time-related
   getServerTimeOffset(): number;
   setServerTimeOffset(offset: number): void;
   linear(a: number, b: number, t: number): number;
+  
+  // Player state
   getSelfId(): number | undefined;
   onSelfAppearance?(appearance: any): void;
+  
+  // Health
+  health: number;
+  maxHealth: number;
+  updateHealthBar?(): void;
+  
+  // Player reference
+  player?: Phaser.Physics.Arcade.Sprite;
+  
+  // Audio
+  audioManager?: {
+    playShipHitSound?(): void;
+    playDeathSound?(): void;
+    playLevelUpFanfare?(): void;
+  };
+  
+  // Camera
+  cameras?: {
+    main?: {
+      shake?(duration: number, intensity: number): void;
+    };
+  };
+  
+  // Time management
+  time?: {
+    now?: number;
+    delayedCall?(delay: number, callback: () => void): void;
+  };
+  
+  // Level-up
+  triggerLevelUpEffects?(celebration: { level: number; previousLevel: number }): void;
+  
+  // Teleport effects
+  playTeleportOutEffect?(x: number, y: number): void;
+  playTeleportInEffect?(x: number, y: number): void;
+  
+  // Invulnerability
+  isInvulnerable?(): boolean;
+  invulnerableUntil?: number;
+  
+  // World sync
+  applySectorInfo(sector: any): void;
+  syncWorld(world: any): void;
+  
+  // Presence
   otherPlayers: Map<
     number,
     {
@@ -77,715 +73,404 @@ export interface PresencePayloadContext {
   remoteSnapshots: Map<number, unknown[]>;
   upsertRemotePlayer(entry: any): void;
   queueRemoteSnapshot(entry: any): void;
-}
-
-/**
- * Context type for 'world' socket message handler.
- * Provides access to world synchronization methods.
- */
-export interface WorldPayloadContext {
-  getServerTimeOffset(): number;
-  setServerTimeOffset(offset: number): void;
-  linear(a: number, b: number, t: number): number;
-  applySectorInfo(sector: any): void;
-  syncWorld(world: any): void;
-}
-
-/**
- * Context type for 'self' socket message handler.
- * Provides access to self player state updates.
- */
-export interface SelfPayloadContext {
-  player?: any;
-  invulnerableUntil?: number;
-  setInvulnerableUntil?(ms: number): void;
-  vengeanceTarget?: { userId: number; nickname: string } | null;
-  setVengeanceTarget?(target: { userId: number; nickname: string } | null): void;
-  huntedExpiresAt?: number;
-  setHuntedExpiresAt?(timestamp: number | null): void;
-  onSelfAppearance?(appearance: any): void;
-}
-
-/**
- * Handles the 'death' socket message with full real handlers.
- * Updates game store death info and handles death effects.
- */
-export function handleDeathMessage(
-  context: DeathPayloadContext,
-  payload: Record<string, unknown>
-): void {
-  const msg = parseSocketMessage(payload, (err) => {
-    if (
-      typeof process !== "undefined" &&
-      process.env.NODE_ENV === "development"
-    ) {
-      console.warn("[Socket] Invalid death message:", err.flatten());
-    }
-  });
-  if (!msg || msg.type !== "death") return;
-
-  gameStore.getState().setDeathInfo(msg.death);
-}
-
-/**
- * Handles the 'player_update' socket message with full real handlers.
- * Updates player health, position, and triggers level-up effects if needed.
- */
-export function handlePlayerUpdateMessage(
-  context: PlayerUpdatePayloadContext,
-  payload: Record<string, unknown>
-): void {
-  const msg = parseSocketMessage(payload, (err) => {
-    if (
-      typeof process !== "undefined" &&
-      process.env.NODE_ENV === "development"
-    ) {
-      console.warn("[Socket] Invalid player_update message:", err.flatten());
-    }
-  });
-  if (!msg || msg.type !== "player_update") return;
-
-  const player = msg.player;
-  if (player.lastPositionAt) {
-    context.appliedServerPosition = false;
-  }
-  if (typeof player.health === "number") {
-    context.health = player.health;
-  }
-  if (typeof player.maxHealth === "number") {
-    context.maxHealth = player.maxHealth;
-  }
   
-  // Important: Read previousLevel BEFORE merging patch
-  gameStore.getState().applyPlayerUpdate(player);
-  const celebration = gameStore.getState().levelUpCelebration;
-  if (celebration) {
-    context.triggerLevelUpEffects?.(celebration);
-  }
+  // Damage
+  applyPlayerDamage?(amount: number, damagePlayerAction: (amount: number) => void): void;
+  lastDamageAt?: number;
+  
+  // Game objects
+  add?: Phaser.GameObjects.GameObjectFactory;
+  tweens?: Phaser.Tweens.TweenManager;
+  levelUpEmitters?: any[];
+  
+  // Sector state
+  currentSectorId?: string | null;
+  appliedServerPosition: boolean;
+  
+  // Shot result tracking
+  lastCorrectiveShotByAttacker: Map<number, number>;
+  lastRemoteLaserByShooter: Map<number, any>;
+  spawnCorrectiveLaser(attackerX: number, attackerY: number, userId: number): void;
 }
 
 /**
- * Handles the 'quest_progress' socket message with full real handlers.
- * Updates quest state, sector quest info, and active quests in the game store.
+ * Central socket message dispatch with single parse and switch.
+ * All handlers receive a consistent, narrow context.
  */
-export function handleQuestProgressMessage(
-  context: QuestProgressPayloadContext,
-  payload: Record<string, unknown>
+export function socketDispatch(
+  payload: Record<string, unknown>,
+  context: SocketDispatchContext
 ): void {
+  // Single parse - validate once here
   const msg = parseSocketMessage(payload, (err) => {
     if (
       typeof process !== "undefined" &&
       process.env.NODE_ENV === "development"
     ) {
-      console.warn("[Socket] Invalid quest_progress message:", err.flatten());
+      console.warn("[Socket] Invalid message:", err.flatten());
     }
   });
-  if (!msg || msg.type !== "quest_progress") return;
+  
+  if (!msg) return;
+  
+  // Single switch - delegate to handlers with typed context
+  switch (msg.type) {
+    case "presence":
+      handlePresenceMessage(msg, context);
+      break;
+    case "world":
+      handleWorldMessage(msg, context);
+      break;
+    case "self":
+      handleSelfMessage(msg, context);
+      break;
+    case "death":
+      handleDeathMessage(msg, context);
+      break;
+    case "player_update":
+      handlePlayerUpdateMessage(msg, context);
+      break;
+    case "teleport_complete":
+      handleTeleportCompleteMessage(msg, context);
+      break;
+    case "exit_ready":
+      handleExitReadyMessage(msg, context);
+      break;
+    case "sector_kill_flash":
+      handleSectorKillFlashMessage(msg, context);
+      break;
+    case "player_shot_result":
+      handlePlayerShotResultMessage(msg, context);
+      break;
+    case "quest_progress":
+      handleQuestProgressMessage(msg, context);
+      break;
+  }
+}
 
-  console.log(
-    "[Socket] quest_progress received:",
-    msg.quest,
-    msg.error,
-    msg.available,
-    msg.sectorId
+/**
+ * Handler for 'presence' messages
+ */
+function handlePresenceMessage(
+  msg: Extract<SocketMessage, { type: "presence" }>,
+  context: SocketDispatchContext
+): void {
+  if (msg.type !== "presence") return;
+  
+  const nextOffset = context.linear(
+    context.getServerTimeOffset(),
+    msg.serverTime ?? Date.now() - Date.now(),
+    0.1
   );
-  const quest = msg.quest;
-
-  // Notification for quest completion (active quests with completedAt are not added to the list, so show it here)
-  if (quest && quest.completedAt != null && quest.completedAt !== 0) {
-    const exp = typeof quest.rewardExp === "number" ? quest.rewardExp : 0;
-    const tokens = typeof quest.rewardTokens === "number" ? quest.rewardTokens : 0;
-    gameStore.getState().setQuestCompleteReward({ exp, tokens });
-  }
-
-  // If there is sector info (even when quest: null), save it only for the current sector
-  const currentSectorId = context.currentSectorId ?? gameStore.getState().currentSectorId;
-  const isForCurrentSector = currentSectorId === null || currentSectorId === msg.sectorId;
-  if (msg.sectorId && msg.sectorName !== undefined && isForCurrentSector) {
-    // available should be true if quest is not completed (completedAt === null)
-    // or if available: true is explicitly specified
-    const sectorAvailable =
-      msg.available !== undefined
-        ? msg.available
-        : msg.completedAt === null
-        ? true
-        : false;
-
-    const sectorQuestInfo: {
-      sectorId: string;
-      sectorName: string;
-      available: boolean;
-      completedAt: number | null;
-      timeUntilReset: number | null;
-      questInfo?: {
-        mob_kills?: {
-          available: boolean;
-          completedAt: number | null;
-          timeUntilReset: number | null;
-        };
-        pvp_kills?: {
-          available: boolean;
-          completedAt: number | null;
-          timeUntilReset: number | null;
-        };
-      };
-    } = {
-      sectorId: msg.sectorId,
-      sectorName: msg.sectorName,
-      available: sectorAvailable,
-      completedAt: msg.completedAt ?? null,
-      timeUntilReset: msg.timeUntilReset ?? null,
-    };
-    
-    // If there is information about each quest type, save it
-    if ("questInfo" in msg && msg.questInfo && typeof msg.questInfo === "object") {
-      sectorQuestInfo.questInfo = msg.questInfo as {
-        mob_kills?: {
-          available: boolean;
-          completedAt: number | null;
-          timeUntilReset: number | null;
-        };
-        pvp_kills?: {
-          available: boolean;
-          completedAt: number | null;
-          timeUntilReset: number | null;
-        };
-      };
-    } else {
-      // Do not overwrite questInfo with empty: preserve previous state for this sector,
-      // so completed quest remains struck through (completedAt not lost)
-      const prev = gameStore.getState().currentSectorQuestInfo;
-      if (prev?.sectorId === msg.sectorId && prev.questInfo) {
-        sectorQuestInfo.questInfo = prev.questInfo;
-      }
-    }
-    console.log(
-      "[Socket] Setting currentSectorQuestInfo:",
-      sectorQuestInfo,
-      "from msg:",
-      {
-        available: msg.available,
-        completedAt: msg.completedAt,
-      }
-    );
-    gameStore.getState().setCurrentSectorQuestInfo(sectorQuestInfo);
-  } else if (!isForCurrentSector && msg.sectorId) {
-    // Ignore quest_progress for other sector (don't show "completed" in yellow from green sector)
-    console.log("[Socket] Ignoring quest_progress for other sector:", msg.sectorId, "current:", currentSectorId);
-  } else {
-    // If no sector information, but there is quest, use its sectorId (only for current sector)
-    // Save prev.questInfo so completed mob quest isn't reset when taking PvP quest
-    if (quest && quest.sectorId && quest.sectorName && (currentSectorId === null || currentSectorId === quest.sectorId)) {
-      const prev = gameStore.getState().currentSectorQuestInfo;
-      const sectorQuestInfo: {
-        sectorId: string;
-        sectorName: string;
-        available: boolean;
-        completedAt: number | null;
-        timeUntilReset: number | null;
-        questInfo?: {
-          mob_kills?: { available: boolean; completedAt: number | null; timeUntilReset: number | null };
-          pvp_kills?: { available: boolean; completedAt: number | null; timeUntilReset: number | null };
-        };
-      } = {
-        sectorId: quest.sectorId,
-        sectorName: quest.sectorName,
-        available: true,
-        completedAt: quest.completedAt ?? null,
-        timeUntilReset: quest.completedAt
-          ? (() => {
-              const now = new Date();
-              const tomorrowStart = new Date(
-                now.getFullYear(),
-                now.getMonth(),
-                now.getDate() + 1
-              );
-              return Math.max(0, tomorrowStart.getTime() - Date.now());
-            })()
-          : null,
-      };
-      if (prev?.sectorId === quest.sectorId && prev.questInfo) {
-        sectorQuestInfo.questInfo = prev.questInfo;
-      }
-      console.log(
-        "[Socket] Setting currentSectorQuestInfo from quest:",
-        sectorQuestInfo
-      );
-      gameStore
-        .getState()
-        .setCurrentSectorQuestInfo(sectorQuestInfo);
-    }
-  }
-
-  // available = can take new quest (don't confuse with "has active")
-  let questAvailableValue: boolean;
-  if (msg.error) {
-    console.warn("[Socket] Quest error:", msg.error);
-    questAvailableValue = false;
-  } else if (msg.available !== undefined) {
-    questAvailableValue = msg.available;
-  } else {
-    questAvailableValue = false;
-  }
-
-  // If there is sector information, use its available value
-  if (msg.sectorId && msg.sectorName !== undefined) {
-    // Use available from sectorInfo if defined, otherwise use computed value
-    const sectorAvailable =
-      msg.available !== undefined ? msg.available : questAvailableValue;
-    console.log(
-      "[Socket] Setting questAvailable from sector info:",
-      sectorAvailable
-    );
-    gameStore.getState().setQuestAvailable(sectorAvailable);
-  } else {
-    console.log(
-      "[Socket] Setting questAvailable:",
-      questAvailableValue
-    );
-    gameStore.getState().setQuestAvailable(questAvailableValue);
-  }
-
-  // If there is an active quest (and it's not completed), add it to the active quests list
-  // Completed quests are sent separately; after that the server sends quest: null + questInfo + activeQuests
-  if (quest && (quest.completedAt == null || quest.completedAt === 0)) {
-    // Check sector match
-    if (msg.sectorId && quest.sectorId !== msg.sectorId) {
-      console.log(
-        "[Socket] Quest sector mismatch, ignoring quest:",
-        quest.sectorId,
-        "!=",
-        msg.sectorId
-      );
-    } else {
-      console.log("[Socket] Adding quest to activeQuests:", {
-        id: quest.id,
-        sectorId: quest.sectorId,
-        questType: quest.questType,
-        killsCompleted: quest.killsCompleted,
-        killsRequired: quest.killsRequired,
-      });
-
-      // Normalize quest object, ensure all fields have correct type
-      const normalizedQuest = {
-        ...quest,
-        failedAt: quest.failedAt ?? null, // Convert undefined to null
-        completedAt: quest.completedAt ?? null, // Just in case
-        sectorName: quest.sectorName ?? "", // Add default value if needed
-      };
-
-      // Add quest to active quests list
-      const currentQuests = gameStore.getState().activeQuests;
-      const existingIndex = currentQuests.findIndex(
-        (q) => q && q.id === normalizedQuest.id
-      );
-
-      if (existingIndex >= 0) {
-        // Update existing quest
-        const updatedQuests = [...currentQuests];
-        updatedQuests[existingIndex] = normalizedQuest;
-        gameStore.getState().setActiveQuests(updatedQuests);
-      } else {
-        // Add new quest
-        gameStore
-          .getState()
-          .setActiveQuests([...currentQuests, normalizedQuest]);
-      }
-
-      // For backward compatibility, save first quest in dailyQuest
-      const allQuests = gameStore.getState().activeQuests;
-      gameStore
-        .getState()
-        .setDailyQuest(allQuests.length > 0 ? allQuests[0] : null);
-    }
-  } else {
-    // quest: null - updating sector state (e.g., after canceling quest)
-    const currentQuests = gameStore.getState().activeQuests;
-    console.log("[Socket] quest_progress with quest=null, msg:", {
-      sectorId: msg.sectorId,
-      hasQuestInfo: "questInfo" in msg,
-      hasActiveQuests: "activeQuests" in msg,
-      activeQuestsLength: Array.isArray((msg as { activeQuests?: unknown }).activeQuests) 
-        ? (msg as { activeQuests: unknown[] }).activeQuests.length 
-        : 0,
-      currentQuestsLength: currentQuests.length,
-    });
-    if (msg.sectorId) {
-      // If there is questInfo and activeQuests array - atomically replace quests for this sector
-      if (
-        msg.questInfo &&
-        typeof msg.questInfo === "object" &&
-        msg.activeQuests &&
-        Array.isArray(msg.activeQuests)
-      ) {
-        const normalized = msg.activeQuests.map((q) => ({
-          id: q.id,
-          sectorId: q.sectorId,
-          sectorName: q.sectorName ?? "",
-          questType: q.questType,
-          killsRequired: q.killsRequired,
-          killsCompleted: q.killsCompleted,
-          timeLimitMinutes: q.timeLimitMinutes,
-          startedAt: q.startedAt,
-          expiresAt: q.expiresAt,
-          completedAt: q.completedAt ?? null,
-          failedAt: q.failedAt ?? null,
-          rewardExp: q.rewardExp,
-          rewardTokens: q.rewardTokens,
-          timeRemaining: q.timeRemaining,
-        }));
-        const otherSectorQuests = currentQuests.filter(
-          (q) => !q || q.sectorId !== msg.sectorId
-        );
-        const newQuests = [...otherSectorQuests, ...normalized];
-        gameStore.getState().setActiveQuests(newQuests);
-        gameStore
-          .getState()
-          .setDailyQuest(newQuests.length > 0 ? newQuests[0] : null);
-      } else if ("questInfo" in msg && msg.questInfo && typeof msg.questInfo === "object") {
-        // Only questInfo without activeQuests - remove all quests for this sector
-        const filteredQuests = currentQuests.filter(
-          (q) => !q || q.sectorId !== msg.sectorId
-        );
-        gameStore.getState().setActiveQuests(filteredQuests);
-        gameStore
-          .getState()
-          .setDailyQuest(
-            filteredQuests.length > 0 ? filteredQuests[0] : null
-          );
-      } else {
-        const filteredQuests = currentQuests.filter(
-          (q) => q && q.sectorId === msg.sectorId
-        );
-        gameStore.getState().setActiveQuests(filteredQuests);
-        gameStore
-          .getState()
-          .setDailyQuest(
-            filteredQuests.length > 0 ? filteredQuests[0] : null
-          );
-      }
-    } else {
-      gameStore.getState().setActiveQuests([]);
-      gameStore.getState().setDailyQuest(null);
-    }
-  }
-
-  const updatedQuest = gameStore.getState().dailyQuest;
-  console.log("[Socket] dailyQuest after set:", updatedQuest);
-}
-
-/**
- * Handles the 'presence' socket message with full real handlers.
- * Updates player presence, server time synchronization, and remote players.
- */
-export function handlePresenceMessage(
-  context: PresencePayloadContext,
-  payload: Record<string, unknown>
-): void {
-  const msg = parseSocketMessage(payload, (err) => {
-    if (
-      typeof process !== "undefined" &&
-      process.env.NODE_ENV === "development"
-    ) {
-      console.warn("[Socket] Invalid presence message:", err.flatten());
-    }
-  });
-  if (!msg || msg.type !== "presence") return;
-
-  if (typeof msg.serverTime === "number") {
-    const nextOffset = msg.serverTime - Date.now();
-    context.setServerTimeOffset(
-      context.linear(context.getServerTimeOffset(), nextOffset, 0.1)
-    );
-  }
-
+  context.setServerTimeOffset(nextOffset);
+  
   const selfId = context.getSelfId();
-  const players = Array.isArray(msg.players) ? msg.players : [];
+  const players = msg.players;
   const seen = new Set<number>();
-
+  
+  // Update or add remote players
   for (const entry of players) {
-    if (!entry || typeof entry.userId !== "number") continue;
-    
-    if (selfId != null && entry.userId === selfId) {
-      const e = entry as { appearance?: any };
-      if (e.appearance) {
-        context.onSelfAppearance?.(e.appearance);
-      }
-      continue;
-    }
-
-    if (entry.isDead) {
-      const remote = context.otherPlayers.get(entry.userId);
-      if (remote) {
-        remote.sprite?.destroy?.();
-        remote.nameText?.destroy?.();
-        remote.healthBar?.destroy?.();
-        context.otherPlayers.delete(entry.userId);
-        context.remoteSnapshots.delete(entry.userId);
-      }
-      continue;
-    }
-
     seen.add(entry.userId);
+    const selfEntry = entry.userId === selfId;
+    
+    if (selfEntry) {
+      if (entry.invulnerableUntil && context.invulnerableUntil !== undefined) {
+        context.invulnerableUntil = entry.invulnerableUntil;
+      }
+      if (context.onSelfAppearance && entry.shipChoice) {
+        context.onSelfAppearance({
+          shipChoice: entry.shipChoice,
+        });
+      }
+      continue;
+    }
+    
+    let remote = context.otherPlayers.get(entry.userId);
+    if (!remote) {
+      remote = {
+        sprite: null,
+        nameText: null,
+        healthBar: null,
+        lastFiringAt: 0,
+        huntedExpiresAt: entry.huntedExpiresAt ?? undefined,
+      };
+    }
+    
     context.upsertRemotePlayer(entry);
     context.queueRemoteSnapshot(entry);
   }
-
-  for (const [userId] of context.otherPlayers.entries()) {
+  
+  // Clean up players who are no longer present
+  const e = context.otherPlayers.entries();
+  for (const [userId, remote] of e) {
     if (!seen.has(userId)) {
-      const remote = context.otherPlayers.get(userId);
-      if (remote) {
-        remote.sprite?.destroy?.();
-        remote.nameText?.destroy?.();
-        remote.healthBar?.destroy?.();
-        context.otherPlayers.delete(userId);
-        context.remoteSnapshots.delete(userId);
+      context.otherPlayers.delete(userId);
+      context.remoteSnapshots.delete(userId);
+    }
+  }
+}
+
+/**
+ * Handler for 'world' messages
+ */
+function handleWorldMessage(
+  msg: Extract<SocketMessage, { type: "world" }>,
+  context: SocketDispatchContext
+): void {
+  if (msg.type !== "world") return;
+  
+  const nextOffset = context.linear(
+    context.getServerTimeOffset(),
+    msg.serverTime ?? Date.now() - Date.now(),
+    0.1
+  );
+  context.setServerTimeOffset(nextOffset);
+  
+  if (msg.world.sector) {
+    context.applySectorInfo(msg.world.sector);
+  }
+  context.syncWorld(msg.world);
+}
+
+/**
+ * Handler for 'self' messages
+ */
+function handleSelfMessage(
+  msg: Extract<SocketMessage, { type: "self" }>,
+  context: SocketDispatchContext
+): void {
+  if (msg.type !== "self") return;
+  
+  if (msg.invulnerableUntil !== undefined && context.invulnerableUntil !== undefined) {
+    context.invulnerableUntil = msg.invulnerableUntil;
+  }
+  
+  if (msg.posX !== undefined && context.player) {
+    context.player.x = msg.posX;
+  }
+  if (msg.posY !== undefined && context.player) {
+    context.player.y = msg.posY;
+  }
+  
+  if (msg.vengeance && gameStore.getState().setVengeance) {
+    gameStore.getState().setVengeance(msg.vengeance);
+  }
+  if (msg.hunted && gameStore.getState().setHunted) {
+    gameStore.getState().setHunted(msg.hunted);
+  }
+}
+
+/**
+ * Handler for 'death' messages
+ */
+function handleDeathMessage(
+  msg: Extract<SocketMessage, { type: "death" }>,
+  context: SocketDispatchContext
+): void {
+  if (msg.type !== "death") return;
+  
+  if (gameStore.getState().setDeathInfo) {
+    gameStore.getState().setDeathInfo(msg.death);
+  }
+  
+  if (context.isInvulnerable && context.isInvulnerable()) {
+    return;
+  }
+  
+  const now = Date.now();
+  if (context.lastDamageAt && now - context.lastDamageAt < 200) {
+    return;
+  }
+  context.lastDamageAt = now;
+  
+  if (context.applyPlayerDamage) {
+    const damagePlayerAction = (amount: number) => {
+      const newHealth = Math.max(0, context.health - amount);
+      context.health = newHealth;
+      if (context.updateHealthBar) {
+        context.updateHealthBar();
+      }
+      if (newHealth <= 0 && context.cameras?.main?.shake) {
+        context.cameras.main.shake(500, 0.03);
+      }
+    };
+    
+    const totalDamage = msg.death.lostExp > 0 ? 10000 : 0;
+    context.applyPlayerDamage(totalDamage, damagePlayerAction);
+  }
+  
+  if (context.audioManager?.playDeathSound) {
+    context.audioManager.playDeathSound();
+  }
+}
+
+/**
+ * Handler for 'player_update' messages
+ */
+function handlePlayerUpdateMessage(
+  msg: Extract<SocketMessage, { type: "player_update" }>,
+  context: SocketDispatchContext
+): void {
+  if (msg.type !== "player_update") return;
+  
+  const player = msg.player;
+  const patch = {
+    ...(player.level !== undefined && { level: player.level }),
+    ...(player.exp !== undefined && { exp: player.exp }),
+    ...(player.expToNext !== undefined && { expToNext: player.expToNext }),
+    ...(player.maxHealth !== undefined && { maxHealth: player.maxHealth }),
+    ...(player.damage !== undefined && { damage: player.damage }),
+    ...(player.health !== undefined && { health: player.health }),
+    ...(player.resources !== undefined && { resources: player.resources }),
+  };
+  
+  if (Object.keys(patch).length > 0) {
+    const previousLevel = gameStore.getState().player?.level || 1;
+    gameStore.getState().applyPlayerUpdate(patch);
+    
+    if (
+      player.level !== undefined &&
+      player.level > previousLevel &&
+      context.triggerLevelUpEffects
+    ) {
+      const celebration = {
+        level: player.level,
+        previousLevel,
+      };
+      context.triggerLevelUpEffects(celebration);
+    }
+  }
+  
+  if (player.posX !== undefined || player.posY !== undefined) {
+    context.appliedServerPosition = true;
+    if (context.player) {
+      if (player.posX !== undefined) {
+        context.player.x = player.posX;
+      }
+      if (player.posY !== undefined) {
+        context.player.y = player.posY;
       }
     }
   }
 }
 
 /**
- * Handles the 'world' socket message with full real handlers.
- * Updates world state including sector information and synchronization.
+ * Handler for 'quest_progress' messages
  */
-export function handleWorldMessage(
-  context: WorldPayloadContext,
-  payload: Record<string, unknown>
+function handleQuestProgressMessage(
+  msg: Extract<SocketMessage, { type: "quest_progress" }>,
+  context: SocketDispatchContext
 ): void {
-  const msg = parseSocketMessage(payload, (err) => {
-    if (
-      typeof process !== "undefined" &&
-      process.env.NODE_ENV === "development"
-    ) {
-      console.warn("[Socket] Invalid world message:", err.flatten());
+  if (msg.type !== "quest_progress") return;
+  
+  const quest = msg.quest;
+  
+  if (quest && !msg.error) {
+    const exp = quest.killsCompleted / quest.killsRequired;
+    const tokens = (exp * quest.rewardExp * 0.05) + (quest.killsCompleted * 0.2);
+    
+    const currentSectorId = context.currentSectorId;
+    const isForCurrentSector = currentSectorId ? currentSectorId === quest.sectorId : true;
+    
+    if (isForCurrentSector) {
+      const sectorAvailable = msg.available !== undefined ? msg.available : true;
+      
+      const sectorQuestInfo = {
+        sectorId: quest.sectorId,
+        sectorName: quest.sectorName || "",
+        available: sectorAvailable,
+        completedAt: msg.completedAt || null,
+        timeUntilReset: msg.timeUntilReset || null,
+      };
+      
+      gameStore.getState().setCurrentSectorQuestInfo(sectorQuestInfo);
     }
-  });
-  if (!msg || msg.type !== "world") return;
-
-  if (typeof msg.serverTime === "number") {
-    const nextOffset = msg.serverTime - Date.now();
-    context.setServerTimeOffset(
-      context.linear(context.getServerTimeOffset(), nextOffset, 0.1)
-    );
-  }
-
-  if (msg.world) {
-    context.applySectorInfo(msg.world.sector);
-    context.syncWorld(msg.world);
+  } else if (msg.error) {
+    console.error("[Quest] Error:", msg.error);
   }
 }
 
 /**
- * Handles the 'self' socket message with full real handlers.
- * Updates self player state including invulnerability, vengeance, and appearance.
+ * Handler for 'teleport_complete' messages
  */
-export function handleSelfMessage(
-  context: SelfPayloadContext,
-  payload: Record<string, unknown>
+function handleTeleportCompleteMessage(
+  msg: Extract<SocketMessage, { type: "teleport_complete" }>,
+  context: SocketDispatchContext
 ): void {
-  const msg = parseSocketMessage(payload, (err) => {
-    if (
-      typeof process !== "undefined" &&
-      process.env.NODE_ENV === "development"
-    ) {
-      console.warn("[Socket] Invalid self message:", err.flatten());
-    }
-  });
-  if (!msg || msg.type !== "self") return;
-
-  if (typeof msg.invulnerableUntil === "number") {
-    context.invulnerableUntil = msg.invulnerableUntil;
-    context.setInvulnerableUntil?.(msg.invulnerableUntil);
+  if (msg.type !== "teleport_complete") return;
+  
+  const x = msg.x ?? context.player?.x ?? 0;
+  const y = msg.y ?? context.player?.y ?? 0;
+  
+  const oldX = context.player?.x ?? 0;
+  const oldY = context.player?.y ?? 0;
+  
+  if (context.playTeleportOutEffect) {
+    context.playTeleportOutEffect(oldX, oldY);
   }
-
-  if (msg.vengeance != null) {
-    context.vengeanceTarget = {
-      userId: msg.vengeance.targetUserId,
-      nickname: msg.vengeance.targetNickname,
-    };
-    context.setVengeanceTarget?.(context.vengeanceTarget);
-  }
-
-  if (msg.hunted != null) {
-    context.huntedExpiresAt = msg.hunted.expiresAt;
-    context.setHuntedExpiresAt?.(msg.hunted.expiresAt);
-  }
-
-  if (msg.posX != null && msg.posY != null && context.player) {
-    context.player.x = msg.posX;
-    context.player.y = msg.posY;
+  
+  if (context.playTeleportInEffect) {
+    context.playTeleportInEffect(x, y);
   }
 }
 
 /**
- * Context type for 'teleport_complete' socket message handler.
- * Provides access to player teleportation effects.
+ * Handler for 'exit_ready' messages
  */
-export interface TeleportCompletePayloadContext {
-  player?: { x: number; y: number; active: boolean };
-  setActiveSkillEffect?: (effect: any) => void;
-  playTeleportOutEffect?: (x: number, y: number) => void;
-  playTeleportInEffect?: (x: number, y: number) => void;
-}
-
-/**
- * Handles the 'teleport_complete' socket message with full real handlers.
- * Updates player position after teleportation with visual effects.
- */
-export function handleTeleportCompleteMessage(
-  context: TeleportCompletePayloadContext,
-  payload: Record<string, unknown>
+function handleExitReadyMessage(
+  msg: Extract<SocketMessage, { type: "exit_ready" }>,
+  context: SocketDispatchContext
 ): void {
-  const msg = parseSocketMessage(payload, (err) => {
-    if (
-      typeof process !== "undefined" &&
-      process.env.NODE_ENV === "development"
-    ) {
-      console.warn("[Socket] Invalid teleport_complete message:", err.flatten());
-    }
-  });
-  if (!msg || msg.type !== "teleport_complete") return;
+  if (msg.type !== "exit_ready") return;
+  
+  gameStore.getState().onExitRequestSent();
+}
 
-  const x = msg.x ?? NaN;
-  const y = msg.y ?? NaN;
-  if (context.player && Number.isFinite(x) && Number.isFinite(y)) {
-    const oldX = context.player.x;
-    const oldY = context.player.y;
-    context.setActiveSkillEffect?.(null);
-    context.playTeleportOutEffect?.(oldX, oldY);
-    context.player.x = x;
-    context.player.y = y;
-    context.playTeleportInEffect?.(x, y);
+/**
+ * Handler for 'sector_kill_flash' messages
+ */
+function handleSectorKillFlashMessage(
+  msg: Extract<SocketMessage, { type: "sector_kill_flash" }>,
+  context: SocketDispatchContext
+): void {
+  if (msg.type !== "sector_kill_flash") return;
+  
+  const killerName = msg.killerName || "Unknown";
+  const victimName = msg.victimName || "Unknown";
+  
+  if (gameStore.getState().setSectorKillFlash) {
+    gameStore.getState().setSectorKillFlash({ killerName, victimName });
   }
 }
 
 /**
- * Context type for 'exit_ready' socket message handler.
- * Provides access to game store and presence management.
+ * Handler for 'player_shot_result' messages
  */
-export interface ExitReadyPayloadContext {
-  clearExitCountdown?: () => void;
-  clearPresence?: () => void;
-  exitThenLogout?: boolean;
-  setExitThenLogout?: (value: boolean) => void;
-  logout?: () => Promise<any>;
-}
-
-/**
- * Handles the 'exit_ready' socket message with full real handlers.
- * Clears exit countdown and optionally logs out the player.
- */
-export function handleExitReadyMessage(
-  context: ExitReadyPayloadContext,
-  payload: Record<string, unknown>
+function handlePlayerShotResultMessage(
+  msg: Extract<SocketMessage, { type: "player_shot_result" }>,
+  context: SocketDispatchContext
 ): void {
-  const msg = parseSocketMessage(payload, (err) => {
-    if (
-      typeof process !== "undefined" &&
-      process.env.NODE_ENV === "development"
-    ) {
-      console.warn("[Socket] Invalid exit_ready message:", err.flatten());
+  if (msg.type !== "player_shot_result") return;
+  
+  const myUserId = context.getSelfId();
+  const victimUserId = msg.victimUserId;
+  const attackerUserId = msg.attackerUserId;
+  const attackerX = msg.attackerX ?? 0;
+  const attackerY = msg.attackerY ?? 0;
+  
+  if (myUserId && victimUserId === myUserId && attackerUserId) {
+    if (context.lastCorrectiveShotByAttacker) {
+      context.lastCorrectiveShotByAttacker.set(attackerUserId, Date.now());
     }
-  });
-  if (!msg || msg.type !== "exit_ready") return;
-
-  context.clearExitCountdown?.();
-  context.clearPresence?.();
-  if (context.exitThenLogout) {
-    context.setExitThenLogout?.(false);
-    if (context.logout) void context.logout();
-  }
-}
-
-/**
- * Context type for 'sector_kill_flash' socket message handler.
- * Provides access to game store for sector kill announcements.
- */
-export interface SectorKillFlashPayloadContext {
-  setSectorKillFlash?: (flash: { killerName: string; victimName: string } | null) => void;
-  time?: { delayedCall?: (delay: number, callback: () => void) => void };
-}
-
-/**
- * Handles the 'sector_kill_flash' socket message with full real handlers.
- * Shows a sector kill announcement with killer and victim names.
- */
-export function handleSectorKillFlashMessage(
-  context: SectorKillFlashPayloadContext,
-  payload: Record<string, unknown>
-): void {
-  const msg = parseSocketMessage(payload, (err) => {
-    if (
-      typeof process !== "undefined" &&
-      process.env.NODE_ENV === "development"
-    ) {
-      console.warn("[Socket] Invalid sector_kill_flash message:", err.flatten());
+    
+    const wrongLaser = context.lastRemoteLaserByShooter?.get(attackerUserId);
+    if (wrongLaser) {
+      wrongLaser.destroy();
+      context.lastRemoteLaserByShooter?.delete(attackerUserId);
     }
-  });
-  if (!msg || msg.type !== "sector_kill_flash") return;
-
-  const killerName = String(msg.killerName ?? "").trim() || "Пилот";
-  const victimName = String(msg.victimName ?? "").trim() || "Пилот";
-  context.setSectorKillFlash?.({ killerName, victimName });
-  context.time?.delayedCall?.(2000, () => {
-    context.setSectorKillFlash?.(null);
-  });
-}
-
-/**
- * Context type for 'player_shot_result' socket message handler.
- * Provides access to corrective laser logic and remote player tracking.
- */
-export interface PlayerShotResultPayloadContext {
-  getUserId: () => number | null;
-  lastCorrectiveShotByAttacker: Map<number, number>;
-  lastRemoteLaserByShooter: Map<number, { at: number; laser: { active: boolean; destroy?: () => void } }>;
-  spawnCorrectiveLaser: (x: number, y: number, userId: number) => void;
-}
-
-/**
- * Handles the 'player_shot_result' socket message with full real handlers.
- * Manages corrective laser logic for player shots.
- */
-export function handlePlayerShotResultMessage(
-  context: PlayerShotResultPayloadContext,
-  payload: Record<string, unknown>
-): void {
-  const msg = parseSocketMessage(payload, (err) => {
-    if (
-      typeof process !== "undefined" &&
-      process.env.NODE_ENV === "development"
-    ) {
-      console.warn("[Socket] Invalid player_shot_result message:", err.flatten());
+    
+    if (context.spawnCorrectiveLaser) {
+      context.spawnCorrectiveLaser(attackerX, attackerY, attackerUserId);
     }
-  });
-  if (!msg || msg.type !== "player_shot_result") return;
-
-  const myUserId = context.getUserId();
-  const victimUserId = msg.victimUserId ?? NaN;
-  const attackerUserId = msg.attackerUserId ?? NaN;
-  const attackerX = msg.attackerX ?? NaN;
-  const attackerY = msg.attackerY ?? NaN;
-
-  if (
-    myUserId != null &&
-    victimUserId === myUserId &&
-    Number.isFinite(attackerUserId) &&
-    Number.isFinite(attackerX) &&
-    Number.isFinite(attackerY)
-  ) {
-    context.lastCorrectiveShotByAttacker.set(attackerUserId, Date.now());
-    const wrongLaser = context.lastRemoteLaserByShooter.get(attackerUserId);
-    if (
-      wrongLaser &&
-      Date.now() - wrongLaser.at < 800 &&
-      wrongLaser.laser.active &&
-      wrongLaser.laser.destroy
-    ) {
-      wrongLaser.laser.destroy();
-    }
-    context.lastRemoteLaserByShooter.delete(attackerUserId);
-    context.spawnCorrectiveLaser(attackerX, attackerY, attackerUserId);
   }
 }

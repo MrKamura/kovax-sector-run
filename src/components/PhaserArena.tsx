@@ -13,8 +13,6 @@ import {
   getShipTexture,
   getShipScale,
   getShipIdleAnim,
-  getShipBlindAnim,
-  getShipAttackAnim,
   getShipSpeedMultiplier,
   getLevelScale,
   getLevelSpeedMultiplier,
@@ -49,37 +47,30 @@ import {
   queueRemoteSnapshot as queueRemoteSnapshotFromModule,
   upsertRemotePlayer as upsertRemotePlayerFromModule,
   updateRemoteHealthBar as updateRemoteHealthBarFromModule,
-  interpolateRemotePlayers as interpolateRemotePlayersFromModule,
   type QueueRemoteSnapshotContext,
   type UpsertRemotePlayerContext,
-  type InterpolateRemotePlayersContext,
 } from "./PhaserArena/remotePlayers";
-import { parseSocketMessage } from "./PhaserArena/socketSchemas";
 import {
-  handlePresenceMessage,
-  handleWorldMessage,
-  handleSelfMessage,
-  handleDeathMessage,
-  handlePlayerUpdateMessage,
-  handleQuestProgressMessage,
-  handleTeleportCompleteMessage,
-  handleExitReadyMessage,
-  handleSectorKillFlashMessage,
-  handlePlayerShotResultMessage,
-  type SelfPayloadContext,
-  type DeathPayloadContext,
-  type PlayerUpdatePayloadContext,
-  type QuestProgressPayloadContext,
-  type TeleportCompletePayloadContext,
-  type ExitReadyPayloadContext,
-  type SectorKillFlashPayloadContext,
-  type PlayerShotResultPayloadContext,
+  interpolateRemotePlayers as interpolateRemotePlayersFromModule,
+  updateEnemyDepthAndHealth as updateEnemyDepthAndHealthFromModule,
+  type InterpolateRemotePlayersContext,
+} from "./PhaserArena/remoteInterpolate";
+
+import {
+  socketDispatch,
+  type SocketDispatchContext,
 } from "./PhaserArena/socketDispatch";
 import {
   handleInputMovement,
-  type InputMovementContext,
 } from "./PhaserArena/inputMovement";
-import { getContinuousBeamParams, getAccelerationParams, getFuryParams, getGravityPitParams } from "../../server/game/shared/mutation";
+import {
+  handleLocalCombatFire,
+} from "./PhaserArena/localCombatFire";
+import {
+  handleSkillEffectsTick,
+} from "./PhaserArena/skillEffectsTick";
+import { handleHudWorldTick } from "./PhaserArena/hudWorldTick";
+import { getFuryParams, getGravityPitParams } from "../../server/game/shared/mutation";
 import { computeKeeperAppearance } from "../../server/game/shared/keeperAppearance";
 import {
   applyKeeperAppearanceToSprite,
@@ -900,7 +891,7 @@ const createSpaceArenaScene = (
             // Экспортируем socket для использования в других компонентах
             if (typeof window !== "undefined") {
               // Устанавливаем сокет в глобальную переменную сразу
-              (window as any).kovaxGlobalSocket = ws;
+              (window as Window & { kovaxGlobalSocket?: unknown }).kovaxGlobalSocket = ws;
               
               // Используем динамический импорт для установки глобального сокета
               import("@/lib/globalSocket")
@@ -930,80 +921,45 @@ const createSpaceArenaScene = (
     }
 
     private handleSocketMessage(payload: Record<string, unknown>) {
-      // Delegate all socket message handling to socketDispatch
-      const msg = parseSocketMessage(payload, (err) => {
-        if (
-          typeof process !== "undefined" &&
-          process.env.NODE_ENV === "development"
-        ) {
-          console.warn("[Socket] Invalid message:", err.flatten());
-        }
-      });
-      if (!msg) return;
-
-      switch (msg.type) {
-        case "presence":
-          handlePresenceMessage(
-            this as unknown as PresencePayloadContext,
-            payload
-          );
-          break;
-        case "world":
-          handleWorldMessage(
-            this as unknown as WorldPayloadContext,
-            payload
-          );
-          break;
-        case "self":
-          handleSelfMessage(
-            this as unknown as SelfPayloadContext,
-            payload
-          );
-          break;
-        case "death":
-          handleDeathMessage(
-            this as unknown as DeathPayloadContext,
-            payload
-          );
-          break;
-        case "player_update": {
-          handlePlayerUpdateMessage(
-            this as unknown as PlayerUpdatePayloadContext,
-            payload
-          );
-          break;
-        }
-        case "teleport_complete":
-          handleTeleportCompleteMessage(
-            this as unknown as TeleportCompletePayloadContext,
-            payload
-          );
-          break;
-        case "exit_ready":
-          handleExitReadyMessage(
-            this as unknown as ExitReadyPayloadContext,
-            payload
-          );
-          break;
-        case "sector_kill_flash":
-          handleSectorKillFlashMessage(
-            this as unknown as SectorKillFlashPayloadContext,
-            payload
-          );
-          break;
-        case "player_shot_result":
-          handlePlayerShotResultMessage(
-            this as unknown as PlayerShotResultPayloadContext,
-            payload
-          );
-          break;
-        case "quest_progress":
-          handleQuestProgressMessage(
-            this as unknown as QuestProgressPayloadContext,
-            payload
-          );
-          break;
-      }
+      // Build narrow context with only the methods handlers need
+      const context: SocketDispatchContext = {
+        getServerTimeOffset: () => this.getServerTimeOffset(),
+        setServerTimeOffset: (offset) => this.setServerTimeOffset(offset),
+        linear: (a, b, t) => this.linear(a, b, t),
+        getSelfId: () => this.getSelfId(),
+        onSelfAppearance: (appearance) => this.onSelfAppearance(appearance),
+        health: this.health,
+        maxHealth: this.maxHealth,
+        updateHealthBar: () => this.updateHealthBar(),
+        player: this.player,
+        audioManager: this.audioManager,
+        cameras: this.cameras,
+        time: this.time,
+        triggerLevelUpEffects: (celebration) => this.triggerLevelUpEffects(celebration),
+        playTeleportOutEffect: (x, y) => this.playTeleportOutEffect(x, y),
+        playTeleportInEffect: (x, y) => this.playTeleportInEffect(x, y),
+        isInvulnerable: () => this.isInvulnerable(),
+        invulnerableUntil: this.invulnerableUntil,
+        applySectorInfo: (sector) => this.applySectorInfo(sector),
+        syncWorld: (world) => this.syncWorld(world),
+        otherPlayers: this.otherPlayers,
+        remoteSnapshots: this.remoteSnapshots,
+        upsertRemotePlayer: (entry) => this.upsertRemotePlayer(entry),
+        queueRemoteSnapshot: (entry) => this.queueRemoteSnapshot(entry),
+        applyPlayerDamage: (amount, action) => this.applyPlayerDamage(amount, action),
+        lastDamageAt: this.lastDamageAt,
+        add: this.add,
+        tweens: this.tweens,
+        levelUpEmitters: this.levelUpEmitters,
+        currentSectorId: this.currentSectorId,
+        appliedServerPosition: this.appliedServerPosition,
+        lastCorrectiveShotByAttacker: this.lastCorrectiveShotByAttacker,
+        lastRemoteLaserByShooter: this.lastRemoteLaserByShooter,
+        spawnCorrectiveLaser: (x, y, userId) => this.spawnCorrectiveLaser(x, y, userId),
+      };
+      
+      // Delegate to central dispatch with single parse and narrow context
+      socketDispatch(payload, context);
     }
 
     private async publishPresence() {
@@ -1045,7 +1001,7 @@ const createSpaceArenaScene = (
       return gameStore.getState().user?.id;
     }
     private onSelfAppearance(
-      appearance: import("../../../server/game/shared/keeperAppearance").KeeperAppearance
+      appearance: import("../../server/game/shared/keeperAppearance").KeeperAppearance
     ): void {
       gameStore.getState().setKeeperAppearance(appearance);
       this.applyLocalKeeperAppearance();
@@ -1119,7 +1075,7 @@ const createSpaceArenaScene = (
       firingAt: number | null;
       huntedExpiresAt?: number;
       isHunted?: boolean;
-      appearance?: import("../../../server/game/shared/keeperAppearance").KeeperAppearance | null;
+      appearance?: import("../../server/game/shared/keeperAppearance").KeeperAppearance | null;
     }) {
       const ctx: UpsertRemotePlayerContext = {
         add: this.add,
@@ -1456,51 +1412,40 @@ const createSpaceArenaScene = (
       // Safe exit: when user clicked Exit, send request_exit once and start countdown.
       if (store.exitRequested && this.socket?.readyState === WebSocket.OPEN) {
         try {
-          this.socket.send(JSON.stringify({ type: "request_exit" }));
+          this.socket.send(JSON.stringify({ type: "request_exit" } as const));
         } catch {
           // ignore
         }
         store.onExitRequestSent();
       }
-      // Tick exit countdown every second (server will send exit_ready and close after 5 sec).
-      const exitCountdown = store.exitCountdown;
-      if (typeof exitCountdown === "number" && exitCountdown >= 0) {
-        const now = Date.now();
-        if (now - this.lastExitCountdownTickAt >= 1000) {
-          this.lastExitCountdownTickAt = now;
-          const next = Math.max(0, exitCountdown - 1);
-          store.setExitCountdown(next);
-        }
-      }
-
-      // Safe zone: update store so skills are disabled when inside; make local player translucent.
-      const zone = this.lastWorldSafeZone;
-      const zoneActive = zone && (zone.expiresAt ?? 0) > Date.now();
-      const inSafeZone =
-        zoneActive && this.isInsideSafeZone(zone, this.player.x, this.player.y);
-      store.setPlayerInSafeZone(!!inSafeZone);
-      // Visual: translucent in safe zone (so other players can't see clearly), or when invulnerable.
-      this.player.setAlpha(
-        inSafeZone ? 0.35 : this.isInvulnerable() ? 0.55 : 1
-      );
-
-      // Safe-zone countdown: remaining seconds until the zone relocates (moves to new position).
-      if (this.safeZoneLabel && this.safeZoneMovesAt > 0) {
-        const remaining = this.safeZoneMovesAt - Date.now();
-        const seconds = Math.max(0, Math.floor(remaining / 1000));
-        this.safeZoneLabel.setText(`${seconds} с`);
-      }
-      // Black hole countdown: remaining seconds until each portal closes.
-      for (const [, entry] of this.blackHoleSprites) {
-        const holeData = entry.sprite.getData("holeData") as
-          | { expiresAt: number }
-          | undefined;
-        if (holeData?.expiresAt) {
-          const remaining = holeData.expiresAt - Date.now();
-          const seconds = Math.max(0, Math.floor(remaining / 1000));
-          entry.countdownLabel.setText(`Закроется: ${seconds} с`);
-        }
-      }
+      // Handle HUD world tick (countdowns and low health effects)
+      handleHudWorldTick({
+        lastExitCountdownTickAt: this.lastExitCountdownTickAt,
+        setLastExitCountdownTickAt: (time) => {
+          this.lastExitCountdownTickAt = time;
+        },
+        safeZoneLabel: this.safeZoneLabel,
+        safeZoneMovesAt: this.safeZoneMovesAt,
+        blackHoleSprites: this.blackHoleSprites,
+        health: this.health,
+        maxHealth: this.maxHealth,
+        lowHealthVignette: this.lowHealthVignette,
+        setLowHealthVignette: (g) => {
+          this.lowHealthVignette = g;
+        },
+        lastLowHealthShakeAt: this.lastLowHealthShakeAt,
+        setLastLowHealthShakeAt: (time) => {
+          this.lastLowHealthShakeAt = time;
+        },
+        lastHeartbeatAt: this.lastHeartbeatAt,
+        setLastHeartbeatAt: (time) => {
+          this.lastHeartbeatAt = time;
+        },
+        cameras: this.cameras,
+        timeNow: this.time.now,
+        add: this.add,
+        audioManager: this.audioManager,
+      });
 
       const chatFocused = this.isChatInputFocused();
       const exiting = typeof store.exitCountdown === "number";
@@ -1522,18 +1467,7 @@ const createSpaceArenaScene = (
       // During exit countdown: no control, stop movement, minimal update only (player cannot move into mobs and die).
       if (chatFocused || exiting) {
         this.player.setVelocity(0, 0);
-        this.interpolateRemotePlayers();
-        this.player.setDepth(this.player.y);
-        this.enemies?.children.iterate((enemy) => {
-          const sprite = enemy as Phaser.Physics.Arcade.Sprite;
-          if (!sprite?.active) {
-            return true;
-          }
-          sprite.setDepth(sprite.y);
-          this.updateEnemyHealthBar(sprite);
-          this.updateEnemyNameText(sprite);
-          return true;
-        });
+        this.handleRemoteInterpolationAndEnemies();
         if (this.healthBar) {
           this.healthBar.setPosition(this.player.x, this.player.y - 60);
           syncAuraPosition(this.player);
@@ -1649,19 +1583,7 @@ const createSpaceArenaScene = (
             }
           }
         }
-        if (this.furyFlameEmitter) {
-          const furyEffect = gameStore.getState().activeSkillEffect;
-          const furyActive =
-            furyEffect?.skillId === "fury_7s" &&
-            (furyEffect?.expiresAt ?? 0) > Date.now();
-          if (furyActive) {
-            this.furyFlameEmitter.setPosition(this.player.x, this.player.y);
-            this.furyFlameEmitter.setDepth(this.player.depth + 1);
-            if (!this.furyFlameEmitter.emitting) this.furyFlameEmitter.start();
-          } else if (this.furyFlameEmitter.emitting) {
-            this.furyFlameEmitter.stop();
-          }
-        }
+
         return;
       }
 
@@ -1705,78 +1627,8 @@ const createSpaceArenaScene = (
         }
       }
 
-      if (playerState && playerState.health <= 0) {
-        if (
-          gameStore.getState().pendingRespawn &&
-          this.socket?.readyState === WebSocket.OPEN
-        ) {
-          const vengeanceTarget =
-            gameStore.getState().vengeanceRespawnTargetUserId;
-          if (vengeanceTarget != null && Number.isFinite(vengeanceTarget)) {
-            this.socket.send(
-              JSON.stringify({
-                type: "respawn_vengeance",
-                killedByUserId: vengeanceTarget,
-              })
-            );
-          } else {
-            this.socket.send(JSON.stringify({ type: "respawn" }));
-          }
-          gameStore.getState().clearRespawnRequest();
-        }
-        if (!this.deathNotified && this.socket?.readyState === WebSocket.OPEN) {
-          this.socket.send(JSON.stringify({ type: "player_dead" }));
-          this.deathNotified = true;
-        }
-        if (!this.player) {
-          this.interpolateRemotePlayers();
-          if (this.fpsText) {
-            this.fpsText.setText(
-              `FPS: ${Math.round(this.game.loop.actualFps)}`
-            );
-          }
-          return;
-        }
-        const player = this.player;
-        if (player && player.scene) {
-          player.setVelocity(0, 0);
-          player.setVisible(true);
-          player.play(
-            getShipBlindAnim(gameStore.getState().user?.shipChoice),
-            true
-          );
-          const body = player.body as Phaser.Physics.Arcade.Body | null;
-          if (body) {
-            body.enable = false;
-          }
-        }
-        this.interpolateRemotePlayers();
-        if (this.fpsText) {
-          this.fpsText.setText(`FPS: ${Math.round(this.game.loop.actualFps)}`);
-        }
-        return;
-      }
-      if (this.deathNotified) {
-        this.deathNotified = false;
-        const player = this.player;
-        if (player && player.scene) {
-          player.setVisible(true);
-          player.play(
-            getShipIdleAnim(gameStore.getState().user?.shipChoice),
-            true
-          );
-          player.setScale(
-            getShipScale(gameStore.getState().user?.shipChoice)
-          );
-          const body = player.body as Phaser.Physics.Arcade.Body | null;
-          if (body) {
-            body.enable = true;
-          }
-        }
-      }
-
-      // Handle input and movement
-      this.aimRotation = handleInputMovement({
+      // Handle input and movement (also owns safe-zone store/alpha + death notify)
+      const movement = handleInputMovement({
         player: this.player,
         playerSpeedMultiplier: this.playerSpeedMultiplier,
         appliedLevelScale: this.appliedLevelScale,
@@ -1811,272 +1663,92 @@ const createSpaceArenaScene = (
           this.lowHealthBarPulseTween?.isPlaying() ?? false,
         tweens: this.tweens,
         deathNotified: this.deathNotified,
+        setDeathNotified: (value) => {
+          this.deathNotified = value;
+        },
         socket: this.socket,
       });
+      this.aimRotation = movement.aimRotation;
 
-      const now = Date.now();
-      const activeSkill = store.activeSkillEffect;
-      if (activeSkill && now >= activeSkill.expiresAt) {
-        store.setActiveSkillEffect(null);
+      if (movement.isDead) {
+        this.handleRemoteInterpolationAndEnemies();
+        if (this.fpsText) {
+          this.fpsText.setText(`FPS: ${Math.round(this.game.loop.actualFps)}`);
+        }
+        return;
       }
-      if (
-        this.skillKeys &&
-        !this.isChatInputFocused() &&
-        !this.isInvulnerable()
-      ) {
-        for (let i = 0; i < this.skillKeys.length; i++) {
-          if (Phaser.Input.Keyboard.JustDown(this.skillKeys[i])) {
-            void store.triggerSkillSlot(i);
-            break;
-          }
-        }
-      }
-      const isContinuousLaser =
-        activeSkill?.skillId === "continuous_laser" &&
-        now < (activeSkill?.expiresAt ?? 0);
-      const beamLevel = isContinuousLaser
-        ? Math.max(1, gameStore.getState().player?.mutations?.skillLevels?.continuous_laser ?? 1)
-        : 0;
-      const beamParams = beamLevel >= 1 ? getContinuousBeamParams(beamLevel) : null;
 
-      if (!isContinuousLaser || !beamParams) {
-        this.continuousLaserBeams.forEach((g) => g.destroy());
-        this.continuousLaserBeams = [];
-        this.audioManager.stopContinuousLaserSound();
-      } else {
-        const { beamCount, damageMultiplier } = beamParams;
-        const spreadAngles =
-          beamCount === 1
-            ? [0]
-            : beamCount === 2
-              ? [-0.2, 0.2]
-              : beamCount === 3
-                ? [-0.25, 0, 0.25]
-                : [-0.35, -0.175, 0, 0.175, 0.35].slice(0, beamCount);
-        const choice = store.user?.shipChoice;
-        const tint = choice === "keeper20" ? 0xffa500 : 0xff3b3b;
-        const beamAngle = this.aimRotation - Math.PI / 2;
-        const beamLength = 520;
-        const beamWidth = 6;
-        if (this.continuousLaserBeams.length !== beamCount) {
-          this.continuousLaserBeams.forEach((g) => g.destroy());
-          this.continuousLaserBeams = [];
-        }
-        if (this.continuousLaserBeams.length === 0) {
-          for (let i = 0; i < beamCount; i++) {
-            const g = this.add.graphics();
-            g.fillStyle(tint, beamCount > 1 ? 0.85 - i * 0.04 : 0.95);
-            g.fillRect(0, -beamWidth / 2, beamLength, beamWidth);
-            g.setBlendMode(Phaser.BlendModes.ADD);
-            g.setDepth((this.player?.depth ?? 0) + 1);
-            this.continuousLaserBeams.push(g);
-          }
-          this.player.play(getShipAttackAnim(choice), true);
-          if (typeof window !== "undefined") {
-            const vol = gameStore.getState().sfxVolume ?? 0.55;
-            const sfxVol = Math.max(0, Math.min(1, vol));
-            this.audioManager.startContinuousLaserSound(sfxVol);
-          }
-        }
-        const flashOffset = new Phaser.Math.Vector2(0, -28);
-        flashOffset.rotate(this.aimRotation);
-        const beamOriginX = this.player.x + flashOffset.x;
-        const beamOriginY = this.player.y + flashOffset.y;
-        spreadAngles.forEach((spread, i) => {
-          const g = this.continuousLaserBeams[i];
-          if (!g) return;
-          g.setPosition(beamOriginX, beamOriginY);
-          g.setRotation(beamAngle + spread);
-          g.setDepth((this.player?.depth ?? 0) + 1);
-          g.setVisible(true);
-        });
-
-        const CONTINUOUS_LASER_HIT_INTERVAL_MS = 200;
-        const beamHalfWidth = 18;
-        if (
-          now - this.lastContinuousLaserHitAt >=
-          CONTINUOUS_LASER_HIT_INTERVAL_MS
-        ) {
-          this.lastContinuousLaserHitAt = now;
-          const baseDamage = gameStore.getState().player?.damage ?? 18;
-          const damage = Math.floor(baseDamage * damageMultiplier);
-          if (beamCount > 1) {
-            const pointInAnyBeam = (px: number, py: number) => {
-              for (const spread of spreadAngles) {
-                const angle = beamAngle + spread;
-                const cos = Math.cos(-angle);
-                const sin = Math.sin(-angle);
-                const lx = (px - beamOriginX) * cos - (py - beamOriginY) * sin;
-                const ly = (px - beamOriginX) * sin + (py - beamOriginY) * cos;
-                if (
-                  lx >= 0 &&
-                  lx <= beamLength &&
-                  Math.abs(ly) <= beamHalfWidth
-                )
-                  return true;
-              }
-              return false;
-            };
-            this.enemies?.children.iterate((child) => {
-              const enemy = child as Phaser.Physics.Arcade.Sprite;
-              if (!enemy.active || !pointInAnyBeam(enemy.x, enemy.y))
-                return true;
-              const enemyId = enemy.getData("id") as number | undefined;
-              if (enemyId != null) {
-                this.sendWorldAction("enemy_hit", {
-                  enemyId,
-                  damage,
-                  continuousLaser: true,
-                });
-                this.audioManager.playEnemyHitSound();
-              }
-              return true;
-            });
-            this.otherPlayersGroup?.children.iterate((child) => {
-              const other = child as Phaser.Physics.Arcade.Sprite;
-              if (!other.active || !pointInAnyBeam(other.x, other.y))
-                return true;
-              const targetUserId = other.getData("userId") as
-                | number
-                | undefined;
-              if (targetUserId != null) {
-                this.sendWorldAction("player_hit", {
-                  targetUserId,
-                  damage,
-                  continuousLaser: true,
-                });
-                this.audioManager.playEnemyHitSound();
-              }
-              return true;
-            });
-          } else {
-            const cos = Math.cos(-beamAngle);
-            const sin = Math.sin(-beamAngle);
-            const pointInBeam = (px: number, py: number) => {
-              const lx = (px - beamOriginX) * cos - (py - beamOriginY) * sin;
-              const ly = (px - beamOriginX) * sin + (py - beamOriginY) * cos;
-              return (
-                lx >= 0 && lx <= beamLength && Math.abs(ly) <= beamHalfWidth
-              );
-            };
-            this.enemies?.children.iterate((child) => {
-              const enemy = child as Phaser.Physics.Arcade.Sprite;
-              if (!enemy.active || !pointInBeam(enemy.x, enemy.y)) return true;
-              const enemyId = enemy.getData("id") as number | undefined;
-              if (enemyId != null) {
-                this.sendWorldAction("enemy_hit", {
-                  enemyId,
-                  damage,
-                  continuousLaser: true,
-                });
-                this.audioManager.playEnemyHitSound();
-              }
-              return true;
-            });
-            this.otherPlayersGroup?.children.iterate((child) => {
-              const other = child as Phaser.Physics.Arcade.Sprite;
-              if (!other.active || !pointInBeam(other.x, other.y)) return true;
-              const targetUserId = other.getData("userId") as
-                | number
-                | undefined;
-              if (targetUserId != null) {
-                this.sendWorldAction("player_hit", {
-                  targetUserId,
-                  damage,
-                  continuousLaser: true,
-                });
-                this.audioManager.playEnemyHitSound();
-              }
-              return true;
-            });
+      if (this.deathNotified) {
+        this.deathNotified = false;
+        const player = this.player;
+        if (player && player.scene) {
+          player.setVisible(true);
+          player.play(
+            getShipIdleAnim(gameStore.getState().user?.shipChoice),
+            true
+          );
+          player.setScale(
+            getShipScale(gameStore.getState().user?.shipChoice)
+          );
+          const body = player.body as Phaser.Physics.Arcade.Body | null;
+          if (body) {
+            body.enable = true;
           }
         }
       }
-      const fireFromMobile =
-        this.mobileState.enabled &&
-        (this.mobileState.fireJustPressed ||
-          (this.mobileState.fireHeld &&
-            now - this.lastFiringAt > this.mobileState.fireRepeatMs));
 
-      const fireFromKeyboard =
-        this.spaceKey && Phaser.Input.Keyboard.JustDown(this.spaceKey);
+      // Handle skill effects tick
+      handleSkillEffectsTick({
+        invulnerableUntil: this.invulnerableUntil,
+        invulnerableText: this.invulnerableText,
+        speedBuffText: this.speedBuffText,
+        healingBuffText: this.healingBuffText,
+        furyBuffText: this.furyBuffText,
+        teleportCastText: this.teleportCastText,
+        teleportChannelGraphics: this.teleportChannelGraphics,
+        setTeleportChannelGraphics: (g) => {
+          this.teleportChannelGraphics = g;
+        },
+        furyFlameEmitter: this.furyFlameEmitter,
+        skillKeys: this.skillKeys,
+        isChatInputFocused: () => this.isChatInputFocused(),
+        isInvulnerable: () => this.isInvulnerable(),
+        player: this.player,
+        add: this.add,
+      });
 
-      if (fireFromMobile || fireFromKeyboard) {
-        if (this.isChatInputFocused()) {
-          return;
-        }
-        // While immune, you cannot shoot.
-        if (this.isInvulnerable()) {
-          this.mobileState.fireJustPressed = false;
-          return;
-        }
-        // In safe zone, you cannot shoot. Recompute at fire time (current position) and also respect store.
-        const zoneNow = this.lastWorldSafeZone;
-        const zoneActiveNow = zoneNow && (zoneNow.expiresAt ?? 0) > Date.now();
-        const inSafeZoneNow =
-          zoneActiveNow &&
-          this.isInsideSafeZone(zoneNow, this.player.x, this.player.y);
-        if (inSafeZoneNow || gameStore.getState().playerInSafeZone) {
-          this.mobileState.fireJustPressed = false;
-          return;
-        }
-        // Regular shots do not consume energy; only skills do.
-        const laser = this.lasers?.create(
-          this.player.x,
-          this.player.y,
-          "laser_blue"
-        ) as Phaser.Physics.Arcade.Image | undefined;
-        if (laser) {
-          const choice = gameStore.getState().user?.shipChoice;
-          const tint = choice === "keeper20" ? 0xffa500 : 0xff3b3b;
-          laser.setRotation(this.aimRotation);
-          laser.setScale(0.7);
-          laser.setTint(tint);
-          const angle = this.aimRotation - Math.PI / 2;
-          const laserBody = laser.body as Phaser.Physics.Arcade.Body;
-          this.physics.velocityFromRotation(angle, 520, laserBody.velocity);
-        }
-        this.lastFiringAt = Date.now();
-        // Play the eye-laser animation briefly, then revert to tentacle idle.
-        const choice = gameStore.getState().user?.shipChoice;
-        const attackKey = getShipAttackAnim(choice);
-        const idleKey = getShipIdleAnim(choice);
-        this.player.play(attackKey, true);
-        this.player.once(`animationcomplete-${attackKey}`, () => {
-          // Only revert if still alive and still on the same form.
-          if (!this.player || !this.player.active) {
-            return;
-          }
-          const currentChoice = gameStore.getState().user?.shipChoice;
-          if (this.health > 0 && getShipIdleAnim(currentChoice) === idleKey) {
-            this.player.play(idleKey, true);
-          }
-        });
-        const flashOffset = new Phaser.Math.Vector2(0, -28);
-        // Rotate by aimRotation (laser direction), not visual skin rotation.
-        // Otherwise the flash appears offset (~45°) from the actual laser.
-        flashOffset.rotate(this.aimRotation);
-        const flash = this.add
-          .circle(
-            this.player.x + flashOffset.x,
-            this.player.y + flashOffset.y,
-            10,
-            0x8ed5ff,
-            0.9
-          )
-          .setBlendMode(Phaser.BlendModes.ADD)
-          .setDepth(this.player.depth + 2);
-        this.tweens.add({
-          targets: flash,
-          alpha: 0,
-          scale: 1.6,
-          duration: 140,
-          ease: "Sine.out",
-          onComplete: () => flash.destroy(),
-        });
-        this.audioManager.playLaserSound();
-        this.mobileState.fireJustPressed = false;
-      }
+      // Handle local combat fire (shooting mechanics)
+      handleLocalCombatFire({
+        Phaser,
+        player: this.player,
+        lasers: this.lasers,
+        lastFiringAt: this.lastFiringAt,
+        lastContinuousLaserAt: this.lastContinuousLaserAt,
+        lastContinuousLaserHitAt: this.lastContinuousLaserHitAt,
+        continuousLaserBeams: this.continuousLaserBeams,
+        aimRotation: this.aimRotation,
+        enemies: this.enemies,
+        otherPlayersGroup: this.otherPlayersGroup,
+        mobileState: this.mobileState,
+        spaceKey: this.spaceKey,
+        physics: this.physics,
+        add: this.add,
+        tweens: this.tweens,
+        audioManager: this.audioManager,
+        isChatInputFocused: () => this.isChatInputFocused(),
+        isInvulnerable: () => this.isInvulnerable(),
+        isInsideSafeZone: (zone, x, y) => this.isInsideSafeZone(zone, x, y),
+        lastWorldSafeZone: this.lastWorldSafeZone,
+        sendWorldAction: (action, payload) => {
+          this.sendWorldAction(action, payload);
+        },
+        setLastFiringAt: (time) => {
+          this.lastFiringAt = time;
+        },
+        setLastContinuousLaserHitAt: (time) => {
+          this.lastContinuousLaserHitAt = time;
+        },
+      });
 
       if (this.background) {
         const body = this.player.body as Phaser.Physics.Arcade.Body;
@@ -2084,19 +1756,9 @@ const createSpaceArenaScene = (
         this.background.tilePositionY += body.velocity.y * 0.01;
       }
 
-      this.interpolateRemotePlayers();
+      this.handleRemoteInterpolationAndEnemies();
 
       this.player.setDepth(this.player.y);
-      this.enemies?.children.iterate((enemy) => {
-        const sprite = enemy as Phaser.Physics.Arcade.Sprite;
-        if (!sprite?.active) {
-          return true;
-        }
-        sprite.setDepth(sprite.y);
-        this.updateEnemyHealthBar(sprite);
-        this.updateEnemyNameText(sprite);
-        return true;
-      });
       if (this.healthBar) {
         this.healthBar.setPosition(this.player.x, this.player.y - 60);
         this.healthBar.setDepth(this.player.depth + 3);
@@ -2113,148 +1775,17 @@ const createSpaceArenaScene = (
       if (this.fpsText) {
         this.fpsText.setText(`FPS: ${Math.round(this.game.loop.actualFps)}`);
       }
-      if (this.invulnerableText) {
-        const remaining = this.invulnerableUntil - Date.now();
-        if (remaining > 0) {
-          const label =
-            remaining >= SPAWN_IMMUNITY_UNTIL_FIRST_ACTION / 2
-              ? "Невосприимчивость: до первого действия"
-              : `Невосприимчивость: ${(remaining / 1000).toFixed(1)} сек.`;
-          this.invulnerableText.setText(label);
-          this.invulnerableText.setPosition(this.player.x, this.player.y - 86);
-          this.invulnerableText.setDepth(this.player.depth + 5);
-        } else {
-          this.invulnerableText.setText("");
-        }
-      }
-      if (this.speedBuffText) {
-        const speedEffect = gameStore.getState().activeSkillEffect;
-        const speedActive =
-          speedEffect?.skillId === "movement_speed_5s" &&
-          (speedEffect?.expiresAt ?? 0) > Date.now();
-        if (speedActive && speedEffect?.expiresAt) {
-          const remaining = speedEffect.expiresAt - Date.now();
-          const seconds = (remaining / 1000).toFixed(1);
-          this.speedBuffText.setText(`Ускорение: ${seconds} сек.`);
-          this.speedBuffText.setPosition(this.player.x, this.player.y - 100);
-          this.speedBuffText.setDepth(this.player.depth + 5);
-        } else {
-          this.speedBuffText.setText("");
-        }
-      }
-      if (this.healingBuffText) {
-        const healingEffect = gameStore.getState().activeSkillEffect;
-        const healingActive =
-          healingEffect?.skillId === "healing_5s" &&
-          (healingEffect?.expiresAt ?? 0) > Date.now();
-        if (healingActive && healingEffect?.expiresAt) {
-          const remaining = healingEffect.expiresAt - Date.now();
-          const seconds = (remaining / 1000).toFixed(1);
-          this.healingBuffText.setText(`Лечение: ${seconds} сек.`);
-          this.healingBuffText.setPosition(this.player.x, this.player.y - 114);
-          this.healingBuffText.setDepth(this.player.depth + 5);
-        } else {
-          this.healingBuffText.setText("");
-        }
-      }
-      if (this.furyBuffText) {
-        const furyEffect = gameStore.getState().activeSkillEffect;
-        const furyActive =
-          furyEffect?.skillId === "fury_7s" &&
-          (furyEffect?.expiresAt ?? 0) > Date.now();
-        if (furyActive && furyEffect?.expiresAt) {
-          const remaining = furyEffect.expiresAt - Date.now();
-          const seconds = (remaining / 1000).toFixed(1);
-          this.furyBuffText.setText(`Ярость: ${seconds} сек.`);
-          this.furyBuffText.setPosition(this.player.x, this.player.y - 128);
-          this.furyBuffText.setDepth(this.player.depth + 5);
-        } else {
-          this.furyBuffText.setText("");
-        }
-      }
-      if (this.teleportCastText) {
-        const teleportEffect = gameStore.getState().activeSkillEffect;
-        const teleportCasting =
-          teleportEffect?.skillId === "teleport_3s" &&
-          (teleportEffect?.expiresAt ?? 0) > Date.now();
-        if (teleportCasting && teleportEffect?.expiresAt) {
-          const remaining = teleportEffect.expiresAt - Date.now();
-          const seconds = (remaining / 1000).toFixed(1);
-          this.teleportCastText.setText(`Телепорт: ${seconds} сек.`);
-          this.teleportCastText.setPosition(this.player.x, this.player.y - 142);
-          this.teleportCastText.setDepth(this.player.depth + 5);
-          if (!this.teleportChannelGraphics) {
-            this.teleportChannelGraphics = this.add
-              .graphics()
-              .setDepth((this.player.depth ?? 0) - 1);
-          }
-          this.teleportChannelGraphics.clear();
-          const pulse = 0.25 + 0.12 * Math.sin(Date.now() / 120);
-          this.teleportChannelGraphics.fillStyle(0xb794f6, pulse);
-          this.teleportChannelGraphics.fillCircle(
-            this.player.x,
-            this.player.y,
-            36
-          );
-        } else {
-          this.teleportCastText.setText("");
-          if (this.teleportChannelGraphics) {
-            this.teleportChannelGraphics.destroy();
-            this.teleportChannelGraphics = undefined;
-          }
-        }
-      }
 
-      // Low health feedback: vignette, shake, heartbeat, tension track, store flag
-      this.updateLowHealthEffects();
 
       // Main music: duck to 25% when low health so tension track is audible
-      const musicVol = gameStore.getState().musicVolume ?? 0.45;
-      const baseVol = Math.max(0, Math.min(1, musicVol));
-      const lowHealth = gameStore.getState().lowHealthActive;
       this.audioManager.updateVolumes(gameStore.getState());
     }
 
-    private updateLowHealthEffects() {
-      const ratio = this.maxHealth > 0 ? this.health / this.maxHealth : 1;
-      const lowHealth =
-        this.health > 0 && ratio < SpaceArenaScene.LOW_HEALTH_THRESHOLD;
-      gameStore.getState().setLowHealthActive(lowHealth);
 
-      const cam = this.cameras.main;
-      const now = this.time.now;
 
-      if (lowHealth) {
-        this.audioManager.startLowHealthMusic();
-        if (!this.lowHealthVignette) {
-          this.lowHealthVignette = this.add.graphics().setDepth(9999);
-        }
-        this.lowHealthVignette.setVisible(true);
-        const sx = cam.scrollX;
-        const sy = cam.scrollY;
-        const w = cam.width;
-        const h = cam.height;
-        this.lowHealthVignette.clear();
-        this.lowHealthVignette.fillStyle(0x8b0000, 0.38);
-        this.lowHealthVignette.fillRect(sx, sy, w, h);
-        if (now - this.lastLowHealthShakeAt > 700) {
-          this.lastLowHealthShakeAt = now;
-          cam.shake(250, 0.002);
-        }
-        if (now - this.lastHeartbeatAt > 900) {
-          this.lastHeartbeatAt = now;
-          this.audioManager.playHeartbeatSound();
-        }
-      } else {
-        this.audioManager.stopLowHealthMusic();
-        if (this.lowHealthVignette) {
-          this.lowHealthVignette.setVisible(false);
-        }
-      }
-    }
-
-    private interpolateRemotePlayers() {
-      const ctx: InterpolateRemotePlayersContext = {
+    private handleRemoteInterpolationAndEnemies() {
+      // Handle remote players interpolation
+      const interpolateCtx: InterpolateRemotePlayersContext = {
         getServerTimeOffset: () => this.getServerTimeOffset(),
         remoteSnapshots: this.remoteSnapshots,
         otherPlayers: this.otherPlayers,
@@ -2266,7 +1797,21 @@ const createSpaceArenaScene = (
           this.updateRemoteHealthBar(bar, sprite, health, maxHealth),
         Phaser,
       };
-      interpolateRemotePlayersFromModule(ctx);
+      interpolateRemotePlayersFromModule(interpolateCtx);
+
+      // Handle enemy depth and health updates
+      this.enemies?.children.iterate((enemy) => {
+        const sprite = enemy as Phaser.Physics.Arcade.Sprite;
+        if (!sprite?.active) {
+          return true;
+        }
+        updateEnemyDepthAndHealthFromModule({
+          sprite,
+          updateEnemyHealthBar: (s) => this.updateEnemyHealthBar(s),
+          updateEnemyNameText: (s) => this.updateEnemyNameText(s),
+        });
+        return true;
+      });
     }
     private formatPilotName(
       nickname: string | null | undefined,

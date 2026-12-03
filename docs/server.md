@@ -29,7 +29,9 @@ Specialized handlers:
 - `TravelHandler`: handles `use_black_hole` and `travel_lower_grade` with sector transition logic
 - `QuestWsHandler`: handles `start_quest` and `cancel_quest` WebSocket messages
 - `SocialHandler`: handles chat messages, chat history requests, tournament leaderboard, and request exit
-- `LifecycleHandler`: handles `player_dead`, `respawn`, and `respawn_vengeance` message types
+- `LifecycleHandler`: handles `player_dead`, `respawn`, `respawn_vengeance`, `update`, and `tutorial_complete` message types
+- `WorldInteractHandler`: handles `pickup_collect` and `asteroid_destroy` message types
+- `LifecycleHandler`: handles `player_dead`, `respawn`, `respawn_vengeance`, `update`, and `tutorial_complete` message types
 
 ## Sectors
 

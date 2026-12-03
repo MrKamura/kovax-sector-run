@@ -1,4 +1,5 @@
 import type { GameSocket } from "../types";
+import type { PresenceEntry } from "../types";
 import type { ResolvedUser } from "../db.service";
 import { HandlerServices } from "./types";
 import {
@@ -14,11 +15,14 @@ import {
   DEATH_PENALTY_BASE_PERCENT_MIN,
   DEATH_PENALTY_BASE_PERCENT_MAX,
   PVE_DEATH_PENALTY_PERCENT_BY_GRADE,
+  SPAWN_IMMUNITY_UNTIL_FIRST_ACTION,
+  SPAWN_IMMUNITY_AFTER_ACTION_MS,
 } from "../../config/constants";
+import { BASE_KEEPER_ID } from "../../shared/keeperBase";
 
 /**
  * Lifecycle-specific message handlers extracted from MessageHandlerService
- * Handles player_dead, respawn, and respawn_vengeance message types
+ * Handles player_dead, respawn, respawn_vengeance, update, and tutorial_complete message types
  */
 export class LifecycleHandler {
   private readonly services: HandlerServices;
@@ -319,5 +323,77 @@ export class LifecycleHandler {
       services.presence
     );
     services.broadcast.sendSelfUpdate(user.id, { serverTime: Date.now(), invulnerableUntil }, services.presence);
+  }
+
+  /**
+   * Helper to start spawn immunity if needed
+   */
+  private startSpawnImmunityIfNeeded(
+    entry: PresenceEntry | undefined,
+    userId: number,
+    services: HandlerServices
+  ): void {
+    if (!entry || entry.invulnerableUntil < SPAWN_IMMUNITY_UNTIL_FIRST_ACTION) return;
+    const now = Date.now();
+    entry.invulnerableUntil = now + SPAWN_IMMUNITY_AFTER_ACTION_MS;
+    services.presence.setEntry(userId, entry);
+    services.broadcast.sendSelfUpdate(userId, { serverTime: now, invulnerableUntil: entry.invulnerableUntil }, services.presence);
+  }
+
+  /**
+   * Handle player update (position, rotation, etc.)
+   */
+  async handleUpdate(
+    user: ResolvedUser,
+    message: Record<string, unknown>,
+    services: HandlerServices
+  ): Promise<void> {
+    const next = services.presence.getEntry(user.id);
+    if (!next) return;
+
+    this.startSpawnImmunityIfNeeded(next, user.id, services);
+    const newX = Number.isFinite(Number(message.x)) ? Number(message.x) : next.x;
+    const newY = Number.isFinite(Number(message.y)) ? Number(message.y) : next.y;
+    const moved = newX !== next.x || newY !== next.y;
+    if (moved) this.startSpawnImmunityIfNeeded(next, user.id, services);
+
+    next.x = newX;
+    next.y = newY;
+    next.rotation = Number.isFinite(Number(message.rotation)) ? Number(message.rotation) : next.rotation;
+    next.shipChoice = BASE_KEEPER_ID;
+    const level = Number(message.level);
+    const health = Number(message.health);
+    const maxHealth = Number(message.maxHealth);
+    const firingAt = message.firingAt == null ? null : Number(message.firingAt ?? 0);
+    if (Number.isFinite(health) && health >= 0) next.health = health;
+    if (Number.isFinite(maxHealth) && maxHealth > 0) next.maxHealth = maxHealth;
+    if (Number.isFinite(level) && level > 0) next.level = level;
+    next.firingAt = Number.isFinite(firingAt) ? firingAt : null;
+    next.updatedAt = Date.now();
+    services.presence.setEntry(user.id, next);
+    if (next.sectorId) services.broadcast.broadcastPresence(next.sectorId, services.presence);
+
+    const now = Date.now();
+    if (now - next.lastSavedAt > 2000) {
+      next.lastSavedAt = now;
+      void services.player.savePlayerPosition(next, services.db);
+    }
+  }
+
+  /**
+   * Handle tutorial completion
+   */
+  async handleTutorialComplete(
+    user: ResolvedUser,
+    message: Record<string, unknown>,
+    services: HandlerServices
+  ): Promise<void> {
+    const entry = services.presence.getEntry(user.id);
+    if (!entry) return;
+    const durationMs = Math.min(15000, Math.max(5000, Number(message.durationMs) || 10000));
+    entry.invulnerableUntil = Date.now() + durationMs;
+    services.presence.setEntry(user.id, entry);
+    if (entry.sectorId) services.broadcast.broadcastPresence(entry.sectorId, services.presence);
+    services.broadcast.sendSelfUpdate(user.id, { serverTime: Date.now(), invulnerableUntil: entry.invulnerableUntil }, services.presence);
   }
 }
