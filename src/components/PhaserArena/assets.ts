@@ -1,145 +1,68 @@
-type ImageAsset = { type: "image"; key: string; url: string };
-type SpritesheetAsset = {
-  type: "spritesheet";
+/**
+ * Invisible sim sprites still need a Phaser texture key and a size for hitboxes.
+ * No image files — generated in `preload`.
+ */
+export type SimTextureDef = {
   key: string;
-  url: string;
-  frameWidth: number;
-  frameHeight: number;
+  width: number;
+  height: number;
 };
 
-export type AssetDef = ImageAsset | SpritesheetAsset;
-
-export const ASSETS: AssetDef[] = [
-  {
-    type: "image",
-    key: "space_bg",
-    url: "/assets/kenney/space-shooter/Backgrounds/darkPurple.png",
-  },
-  {
-    type: "image",
-    key: "ship_player_1",
-    url: "/assets/kenney/space-shooter-redux/PNG/playerShip1_blue.png",
-  },
-  {
-    type: "image",
-    key: "ship_player_2",
-    url: "/assets/kenney/space-shooter-redux/PNG/playerShip2_green.png",
-  },
-  {
-    type: "image",
-    key: "ship_player_3",
-    url: "/assets/kenney/space-shooter-redux/PNG/playerShip3_red.png",
-  },
-  {
-    type: "image",
-    key: "meteor_big",
-    url: "/assets/kenney/space-shooter/PNG/Meteors/meteorBrown_big1.png",
-  },
-  {
-    type: "image",
-    key: "meteor_small",
-    url: "/assets/kenney/space-shooter/PNG/Meteors/meteorBrown_small1.png",
-  },
-  {
-    type: "image",
-    key: "meteor_grey_big",
-    url: "/assets/kenney/space-shooter/PNG/Meteors/meteorGrey_big1.png",
-  },
-  {
-    type: "image",
-    key: "meteor_grey_small",
-    url: "/assets/kenney/space-shooter/PNG/Meteors/meteorGrey_small1.png",
-  },
-  {
-    type: "image",
-    key: "pickup_scrap",
-    url: "/assets/kenney/space-shooter-redux/PNG/Power-ups/bolt_bronze.png",
-  },
-  {
-    type: "image",
-    key: "pickup_tokens",
-    url: "/assets/kenney/space-shooter-redux/PNG/Power-ups/star_gold.png",
-  },
-  {
-    type: "image",
-    key: "laser_blue",
-    url: "/assets/kenney/space-shooter/PNG/Lasers/laserBlue07.png",
-  },
-  {
-    type: "spritesheet",
-    key: "mob_keeper19",
-    url: "/assets/mobs/keeper-2/waechter-19/waechter-19/sv_waechter-19.png",
-    frameWidth: 192,
-    frameHeight: 64,
-  },
-  {
-    type: "spritesheet",
-    key: "mob_keeper20",
-    url: "/assets/mobs/keeper-2/waechter-20/waechter-20/waechter-20 SV_Battler.png",
-    frameWidth: 192,
-    frameHeight: 128,
-  },
-  {
-    type: "image",
-    key: "enemy_blue_1",
-    url: "/assets/kenney/space-shooter-redux/PNG/Enemies/enemyBlue1.png",
-  },
-  {
-    type: "image",
-    key: "enemy_red_2",
-    url: "/assets/kenney/space-shooter-redux/PNG/Enemies/enemyRed2.png",
-  },
-  {
-    type: "image",
-    key: "enemy_green_3",
-    url: "/assets/kenney/space-shooter-redux/PNG/Enemies/enemyGreen3.png",
-  },
-  {
-    type: "image",
-    key: "enemy_black_4",
-    url: "/assets/kenney/space-shooter-redux/PNG/Enemies/enemyBlack4.png",
-  },
-  {
-    type: "image",
-    key: "enemy_alt_blue",
-    url: "/assets/kenney/space-shooter/PNG/Enemies/enemyBlue4.png",
-  },
-  {
-    type: "image",
-    key: "enemy_alt_red",
-    url: "/assets/kenney/space-shooter/PNG/Enemies/enemyRed4.png",
-  },
-  {
-    type: "image",
-    key: "enemy_alt_green",
-    url: "/assets/kenney/space-shooter/PNG/Enemies/enemyGreen4.png",
-  },
-  {
-    type: "image",
-    key: "enemy_alt_black",
-    url: "/assets/kenney/space-shooter/PNG/Enemies/enemyBlack4.png",
-  },
-  {
-    type: "image",
-    key: "black_hole_1",
-    url: "/assets/kenney/space-shooter/PNG/Effects/star1.png",
-  },
-  {
-    type: "image",
-    key: "black_hole_2",
-    url: "/assets/kenney/space-shooter/PNG/Effects/star2.png",
-  },
-  {
-    type: "image",
-    key: "black_hole_3",
-    url: "/assets/kenney/space-shooter/PNG/Effects/star3.png",
-  },
-  // Keeper evolution Phase 4 add-ons (ADD-blend overlays)
-  { type: "image", key: "addon_shield_ring", url: "/assets/keepers/addons/addon_shield_ring.jpg" },
-  { type: "image", key: "addon_rage_spikes", url: "/assets/keepers/addons/addon_rage_spikes.jpg" },
-  { type: "image", key: "addon_warp_haze", url: "/assets/keepers/addons/addon_warp_haze.jpg" },
-  { type: "image", key: "addon_heal_aura", url: "/assets/keepers/addons/addon_heal_aura.jpg" },
-  { type: "image", key: "addon_beam_fins", url: "/assets/keepers/addons/addon_beam_fins.jpg" },
-  { type: "image", key: "addon_gravity_rings", url: "/assets/keepers/addons/addon_gravity_rings.jpg" },
-  { type: "image", key: "addon_haste_trails", url: "/assets/keepers/addons/addon_haste_trails.jpg" },
+export const ASSETS: SimTextureDef[] = [
+  { key: "space_bg", width: 64, height: 64 },
+  { key: "ship_player_1", width: 96, height: 96 },
+  { key: "ship_player_2", width: 96, height: 96 },
+  { key: "ship_player_3", width: 96, height: 96 },
+  { key: "meteor_big", width: 96, height: 96 },
+  { key: "meteor_small", width: 48, height: 48 },
+  { key: "meteor_grey_big", width: 96, height: 96 },
+  { key: "meteor_grey_small", width: 48, height: 48 },
+  { key: "pickup_scrap", width: 40, height: 40 },
+  { key: "pickup_tokens", width: 40, height: 40 },
+  { key: "laser_blue", width: 16, height: 40 },
+  { key: "mob_keeper19", width: 192, height: 64 },
+  { key: "mob_keeper20", width: 192, height: 128 },
+  // Enemy sim hitboxes — keys mirror `server/game/shared/enemyRoster.ts`
+  { key: "enemy_blue_1", width: 80, height: 80 },
+  { key: "enemy_red_2", width: 80, height: 80 },
+  { key: "enemy_green_3", width: 80, height: 80 },
+  { key: "enemy_black_4", width: 80, height: 80 },
+  { key: "enemy_alt_blue", width: 80, height: 80 },
+  { key: "enemy_alt_red", width: 80, height: 80 },
+  { key: "enemy_alt_green", width: 80, height: 80 },
+  { key: "enemy_alt_black", width: 80, height: 80 },
+  { key: "enemy_mushnub", width: 80, height: 80 },
+  { key: "enemy_pink_slime", width: 80, height: 80 },
+  { key: "enemy_chicken", width: 80, height: 80 },
+  { key: "enemy_frog", width: 80, height: 80 },
+  { key: "enemy_glub", width: 80, height: 80 },
+  { key: "enemy_fish", width: 80, height: 80 },
+  { key: "enemy_birb", width: 80, height: 80 },
+  { key: "enemy_cactoro", width: 80, height: 80 },
+  { key: "enemy_armabee", width: 80, height: 80 },
+  { key: "enemy_goleling", width: 80, height: 80 },
+  { key: "enemy_alpaking", width: 80, height: 80 },
+  { key: "enemy_goblin", width: 80, height: 80 },
+  { key: "enemy_wizard", width: 80, height: 80 },
+  { key: "enemy_orc", width: 80, height: 80 },
+  { key: "enemy_squidle", width: 80, height: 80 },
+  { key: "enemy_yeti", width: 80, height: 80 },
+  { key: "enemy_ghost_skull", width: 80, height: 80 },
+  { key: "enemy_mushnub_evo", width: 88, height: 88 },
+  { key: "enemy_glub_evo", width: 88, height: 88 },
+  { key: "enemy_armabee_evo", width: 88, height: 88 },
+  { key: "enemy_goleling_evo", width: 88, height: 88 },
+  { key: "enemy_alpaking_evo", width: 88, height: 88 },
+  { key: "enemy_mushroom_king", width: 96, height: 96 },
+  { key: "enemy_giant", width: 96, height: 96 },
+  { key: "black_hole_1", width: 64, height: 64 },
+  { key: "black_hole_2", width: 64, height: 64 },
+  { key: "black_hole_3", width: 64, height: 64 },
+  { key: "addon_shield_ring", width: 32, height: 32 },
+  { key: "addon_rage_spikes", width: 32, height: 32 },
+  { key: "addon_warp_haze", width: 32, height: 32 },
+  { key: "addon_heal_aura", width: 32, height: 32 },
+  { key: "addon_beam_fins", width: 32, height: 32 },
+  { key: "addon_gravity_rings", width: 32, height: 32 },
+  { key: "addon_haste_trails", width: 32, height: 32 },
 ];

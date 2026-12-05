@@ -1,6 +1,6 @@
 import type { GameSocket } from "../types";
 import type { ResolvedUser } from "../db.service";
-import { HandlerServices } from "./types";
+import { WorldInteractHandlerPorts } from "./types";
 import { randBetween } from "../utils";
 import { PICKUP_RESPAWN_MS } from "../../config/constants";
 
@@ -8,9 +8,9 @@ import { PICKUP_RESPAWN_MS } from "../../config/constants";
  * World interaction handlers for pickups and asteroids
  */
 export class WorldInteractHandler {
-  private readonly services: HandlerServices;
+  private readonly services: WorldInteractHandlerPorts;
 
-  constructor(services: HandlerServices) {
+  constructor(services: WorldInteractHandlerPorts) {
     this.services = services;
   }
 
@@ -20,7 +20,7 @@ export class WorldInteractHandler {
   async handlePickupCollect(
     user: ResolvedUser,
     message: Record<string, unknown>,
-    services: HandlerServices
+    services: WorldInteractHandlerPorts
   ): Promise<void> {
     const pickupId = Number(message.pickupId);
     const entry = services.presence.getEntry(user.id);
@@ -66,7 +66,7 @@ export class WorldInteractHandler {
   async handleAsteroidDestroy(
     user: ResolvedUser,
     message: Record<string, unknown>,
-    services: HandlerServices
+    services: WorldInteractHandlerPorts
   ): Promise<void> {
     const asteroidId = Number(message.asteroidId);
     const entry = services.presence.getEntry(user.id);

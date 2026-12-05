@@ -1,3 +1,5 @@
+import { ENEMY_TEXTURES_BY_GRADE } from "../shared/enemyRoster";
+
 export const WORLD_BASE_WIDTH = 2200;
 export const WORLD_BASE_HEIGHT = 1600;
 export const LEVEL2_SIZE_MULTIPLIER = 2;
@@ -9,7 +11,8 @@ export const ENEMY_HEALTH = 90;
 export const ENEMY_ROAM_RADIUS = 260;
 export const MAX_PICKUPS = 12;
 export const PICKUP_RESPAWN_MS = 7000;
-export const ASTEROID_COUNT = 52;
+/** Base count × sector areaMult (×4 for 4400×3200) → ~64 on live maps. Was 52→208. */
+export const ASTEROID_COUNT = 16;
 export const SECTOR_CAPACITY = 20;
 export const BLACK_HOLE_DURATION_MS = 60000;
 export const BLACK_HOLE_APPEAR_DELAY_MS = 6000;
@@ -118,7 +121,7 @@ export const SECTOR_CONFIGS: Record<
     height: WORLD_BASE_HEIGHT * LEVEL2_SIZE_MULTIPLIER,
     enemyMinLevel: 1,
     enemyMaxLevel: 5,
-    enemyTextures: ["enemy_blue_1", "enemy_red_2", "enemy_green_3", "enemy_black_4"],
+    enemyTextures: [...ENEMY_TEXTURES_BY_GRADE[1]],
     asteroidTextures: { big: ["meteor_big"], small: ["meteor_small"] },
     pvpAllowed: false,
     blackHoleSpawnWeight: 1,
@@ -131,7 +134,7 @@ export const SECTOR_CONFIGS: Record<
     height: WORLD_BASE_HEIGHT * LEVEL2_SIZE_MULTIPLIER,
     enemyMinLevel: 5,
     enemyMaxLevel: 10,
-    enemyTextures: ["enemy_blue_1", "enemy_red_2", "enemy_green_3", "enemy_black_4", "enemy_alt_blue"],
+    enemyTextures: [...ENEMY_TEXTURES_BY_GRADE[2]],
     asteroidTextures: { big: ["meteor_big"], small: ["meteor_small"] },
     pvpAllowed: true,
     blackHoleSpawnWeight: 0.75,
@@ -144,7 +147,7 @@ export const SECTOR_CONFIGS: Record<
     height: WORLD_BASE_HEIGHT * LEVEL2_SIZE_MULTIPLIER,
     enemyMinLevel: 10,
     enemyMaxLevel: 15,
-    enemyTextures: ["enemy_alt_blue", "enemy_alt_red", "enemy_alt_green", "enemy_alt_black"],
+    enemyTextures: [...ENEMY_TEXTURES_BY_GRADE[3]],
     asteroidTextures: { big: ["meteor_grey_big"], small: ["meteor_grey_small"] },
     pvpAllowed: true,
     blackHoleSpawnWeight: 0.5,
@@ -157,7 +160,7 @@ export const SECTOR_CONFIGS: Record<
     height: WORLD_BASE_HEIGHT * LEVEL2_SIZE_MULTIPLIER,
     enemyMinLevel: 15,
     enemyMaxLevel: 20,
-    enemyTextures: ["enemy_alt_blue", "enemy_alt_red", "enemy_alt_green", "enemy_alt_black"],
+    enemyTextures: [...ENEMY_TEXTURES_BY_GRADE[4]],
     asteroidTextures: { big: ["meteor_grey_big"], small: ["meteor_grey_small"] },
     pvpAllowed: true,
     blackHoleSpawnWeight: 0.3,
@@ -170,13 +173,14 @@ export const SECTOR_CONFIGS: Record<
     height: WORLD_BASE_HEIGHT * LEVEL2_SIZE_MULTIPLIER,
     enemyMinLevel: 20,
     enemyMaxLevel: 25,
-    enemyTextures: ["enemy_alt_blue", "enemy_alt_red", "enemy_alt_green", "enemy_alt_black"],
+    enemyTextures: [...ENEMY_TEXTURES_BY_GRADE[5]],
     asteroidTextures: { big: ["meteor_grey_big"], small: ["meteor_grey_small"] },
     pvpAllowed: true,
     blackHoleSpawnWeight: 0.15,
   },
 };
 
+/** Optional base-tier hint; omitted textures use sector min/max random. */
 export const ENEMY_TYPE_LEVEL: Record<string, number> = {
   enemy_blue_1: 1,
   enemy_red_2: 2,

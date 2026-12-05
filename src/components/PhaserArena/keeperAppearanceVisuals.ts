@@ -26,7 +26,7 @@ export const KEEPER_ADDON_ASSET_KEYS = Array.from(
 );
 
 export function appearanceCacheKey(a: KeeperAppearance): string {
-  return `${a.archetype}|${a.sizeTier}|${a.scale}|${a.tint}|${a.glow}|${a.accents.join(",")}`;
+  return `${a.archetype}|${a.sizeTier}|${a.scale}|${a.tint}|${a.glow}|${a.dnaSeed ?? 0}|${a.accents.join(",")}`;
 }
 
 /** Apply tint / visual scale / aura / accent sprite add-ons. */

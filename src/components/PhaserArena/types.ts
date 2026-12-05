@@ -1,3 +1,5 @@
+import type { WorldEnemyTextureKey } from "../../../server/game/shared/enemyRoster";
+
 export type PhaserModule = typeof import("phaser");
 
 export type WorldState = {
@@ -59,17 +61,7 @@ export type WorldState = {
     x: number;
     y: number;
     rotation: number;
-    texture:
-      | "mob_keeper19"
-      | "mob_keeper20"
-      | "enemy_blue_1"
-      | "enemy_red_2"
-      | "enemy_green_3"
-      | "enemy_black_4"
-      | "enemy_alt_blue"
-      | "enemy_alt_red"
-      | "enemy_alt_green"
-      | "enemy_alt_black";
+    texture: WorldEnemyTextureKey;
     level: number;
     damage: number;
     health: number;

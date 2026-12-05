@@ -1,0 +1,10 @@
+Asteroid 3D assets
+
+1) two_lobed.glb, two_lobed_lod1.glb
+   Source: https://tevy.dev/models/two-lobed-asteroid
+   License: CC0 1.0
+
+2) Procedural potato/crater meshes are generated at runtime in
+   src/components/Arena3D/createAsteroidGeometry.ts (no external file).
+
+Removed: Kenney Space Kit meteor/rockTrack models (looked like barrels from top-down).

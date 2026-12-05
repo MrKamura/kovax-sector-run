@@ -76,7 +76,7 @@ export async function computeAppearanceForUser(
       ? mutations.skillLevels
       : {};
   const playstyle = await loadPlaystyleBundle(services, userId);
-  return computeKeeperAppearance(level, skillLevels, playstyle);
+  return computeKeeperAppearance(level, skillLevels, playstyle, userId);
 }
 
 /** Update presence.appearance and broadcast if the player is online. */

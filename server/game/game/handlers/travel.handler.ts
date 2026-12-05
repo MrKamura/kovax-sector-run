@@ -1,7 +1,7 @@
 import type { GameSocket } from "../types";
 import type { PresenceEntry } from "../types";
 import type { ResolvedUser } from "../db.service";
-import { HandlerServices } from "./types";
+import { TravelHandlerPorts } from "./types";
 import {
   SPAWN_IMMUNITY_UNTIL_FIRST_ACTION,
   SPAWN_IMMUNITY_AFTER_ACTION_MS,
@@ -14,9 +14,9 @@ import { startSpawnImmunityIfNeeded } from "../utils";
  * Handles use_black_hole and travel_lower_grade message types
  */
 export class TravelHandler {
-  private readonly services: HandlerServices;
+  private readonly services: TravelHandlerPorts;
 
-  constructor(services: HandlerServices) {
+  constructor(services: TravelHandlerPorts) {
     this.services = services;
   }
 
@@ -26,7 +26,7 @@ export class TravelHandler {
   async handleUseBlackHole(
     user: ResolvedUser,
     message: Record<string, unknown>,
-    services: HandlerServices
+    services: TravelHandlerPorts
   ): Promise<void> {
     const entry = services.presence.getEntry(user.id);
     if (!entry) return;
@@ -77,7 +77,7 @@ export class TravelHandler {
   async handleTravelLowerGrade(
     user: ResolvedUser,
     message: Record<string, unknown>,
-    services: HandlerServices
+    services: TravelHandlerPorts
   ): Promise<void> {
     const reply = (ok: boolean, error?: string, sectorId?: string) => {
       const sockets = services.presence.getSockets(user.id);
@@ -166,7 +166,7 @@ export class TravelHandler {
     reply(true, undefined, target.id);
   }
 
-  private async movePlayerToSector(userId: number, nextLevel: number, services: HandlerServices): Promise<void> {
+  private async movePlayerToSector(userId: number, nextLevel: number, services: TravelHandlerPorts): Promise<void> {
     const entry = services.presence.getEntry(userId);
     if (!entry) return;
     
@@ -300,7 +300,7 @@ export class TravelHandler {
     userId: number,
     targetSectorId: string,
     fallbackLevel: number,
-    services: HandlerServices
+    services: TravelHandlerPorts
   ): Promise<void> {
     const entry = services.presence.getEntry(userId);
     if (!entry) return;

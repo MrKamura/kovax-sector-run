@@ -4,6 +4,7 @@ import {
   WORLD_WIDTH,
   WORLD_HEIGHT,
   SPAWN_IMMUNITY_UNTIL_FIRST_ACTION,
+  SPAWN_IMMUNITY_AFTER_ACTION_MS,
 } from "./PhaserArena/constants";
 import type { PhaserModule, WorldState } from "./PhaserArena/types";
 import { MONSTER_DEFS } from "./PhaserArena/monsterDefs";
@@ -31,6 +32,7 @@ import {
 import {
   syncWorld as doSyncWorld,
   syncGravityPitGraphics,
+  asteroidCollisionRadius,
   type GravityPitNormalized,
   type WorldSyncScene,
 } from "./PhaserArena/worldSync";
@@ -65,11 +67,22 @@ import {
 } from "./PhaserArena/inputMovement";
 import {
   handleLocalCombatFire,
+  type WhipStrikeState,
 } from "./PhaserArena/localCombatFire";
 import {
   handleSkillEffectsTick,
 } from "./PhaserArena/skillEffectsTick";
 import { handleHudWorldTick } from "./PhaserArena/hudWorldTick";
+import {
+  buildArenaFrame,
+  getArena3DView,
+  getSharedArenaSim,
+  isArena3DEnabled,
+  nextFrameSeq,
+  publishArenaFrame,
+  resetSharedArenaSim,
+  type ArenaFrameSource,
+} from "./Arena3D";
 import { getFuryParams, getGravityPitParams } from "../../server/game/shared/mutation";
 import { computeKeeperAppearance } from "../../server/game/shared/keeperAppearance";
 import {
@@ -104,8 +117,24 @@ const createSpaceArenaScene = (
     private skillKeys?: Phaser.Input.Keyboard.Key[];
     private lastContinuousLaserAt = 0;
     private lastContinuousLaserHitAt = 0;
-    /** Prism-style fan of beams (multiple Graphics) */
+    /** Prism-style fan of beams (multiple Graphics) — unused when Arena3D whips own FX */
     private continuousLaserBeams: Phaser.GameObjects.Graphics[] = [];
+    private arena3dBeamSegments: Array<{
+      x0: number;
+      y0: number;
+      x1: number;
+      y1: number;
+      color: number;
+    }> = [];
+    private arena3dWhips: Array<{
+      points: Array<{ x: number; y: number }>;
+      color: number;
+      opacity?: number;
+      width?: number;
+    }> = [];
+    private whipStrike: WhipStrikeState | null = null;
+    private continuousLaserSfxOn = false;
+    private arena3dEnabled = false;
     private otherPlayers = new Map<
       number,
       {
@@ -203,6 +232,9 @@ const createSpaceArenaScene = (
     private lastHoleUseAt = 0;
     private sectorText?: Phaser.GameObjects.Text;
     private currentSectorId?: string;
+    /** Playable map size for Arena3D (sector width/height; defaults to base constants). */
+    private sectorMapWidth = WORLD_WIDTH;
+    private sectorMapHeight = WORLD_HEIGHT;
     /** 1 = green sectors, 2 = yellow; used to pick main music track */
     private currentSectorLevel = 1;
     private lastExitCountdownTickAt = 0;
@@ -225,19 +257,19 @@ const createSpaceArenaScene = (
     }
 
     preload() {
+      // Headless sim textures only — visuals are Arena3D. No PNG/JPG loads.
       for (const asset of ASSETS) {
-        if (asset.type === "image") {
-          this.load.image(asset.key, asset.url);
-        } else {
-          this.load.spritesheet(asset.key, asset.url, {
-            frameWidth: asset.frameWidth,
-            frameHeight: asset.frameHeight,
-          });
-        }
+        if (this.textures.exists(asset.key)) continue;
+        const g = this.make.graphics(undefined, false);
+        g.fillStyle(0xffffff, 0.01);
+        g.fillRect(0, 0, asset.width, asset.height);
+        g.generateTexture(asset.key, asset.width, asset.height);
+        g.destroy();
       }
     }
 
     create() {
+      this.arena3dEnabled = isArena3DEnabled();
       if (!this.textures.exists("levelup_particle")) {
         const g = this.make.graphics(undefined, false);
         g.fillStyle(0xffffff, 1);
@@ -583,7 +615,146 @@ const createSpaceArenaScene = (
       setupMobileControls(this, this.mobileState, () =>
         this.isChatInputFocused()
       );
+
+      if (this.arena3dEnabled) {
+        this.mutePhaserDisplayForArena3D();
+        this.player?.setVisible(false);
+        this.events.once("shutdown", () => {
+          resetSharedArenaSim();
+        });
+      }
     }
+
+    /** Hide Phaser drawables; Arcade bodies + input stay active for the hybrid sim. */
+    private mutePhaserDisplayForArena3D() {
+      this.cameras.main.setVisible(false);
+      this.background?.setVisible(false);
+      this.healthBar?.setVisible(false);
+      this.playerNameText?.setVisible(false);
+      this.fpsText?.setVisible(false);
+      this.sectorText?.setVisible(false);
+      this.safeZoneGraphics?.setVisible(false);
+      this.safeZoneLabel?.setVisible(false);
+      this.safeZoneTitleLabel?.setVisible(false);
+      this.lowHealthVignette?.setVisible(false);
+    }
+
+    private publishArena3DFrame() {
+      if (!this.arena3dEnabled || !this.player) return;
+      const appearance = this.player.getData("appearance") as
+        | { tint?: number; scale?: number }
+        | undefined;
+      // Mirror poses into Phaser-free sim scaffold (Phase 4).
+      const sim = getSharedArenaSim();
+      const body = this.player.body as Phaser.Physics.Arcade.Body | null;
+      const radius =
+        body && typeof body.radius === "number" && body.radius > 0
+          ? body.radius
+          : Math.max(this.player.displayWidth, this.player.displayHeight) * 0.35;
+      sim.setPlayerPose(this.player.x, this.player.y, radius);
+      // Stream sim statics near the player only (full Arcade bodies still exist).
+      const simPad = 1200;
+      for (const [id, sprite] of this.asteroidSprites) {
+        if (!sprite.active) {
+          sim.removeStatic(`asteroid-${id}`);
+          continue;
+        }
+        const dx = sprite.x - this.player.x;
+        const dy = sprite.y - this.player.y;
+        if (Math.abs(dx) > simPad || Math.abs(dy) > simPad) {
+          sim.removeStatic(`asteroid-${id}`);
+          continue;
+        }
+        const body = sprite.body as Phaser.Physics.Arcade.Body | null;
+        const r =
+          body && typeof body.radius === "number" && body.radius > 0
+            ? body.radius
+            : asteroidCollisionRadius(sprite);
+        sim.upsertStatic(`asteroid-${id}`, sprite.x, sprite.y, r);
+      }
+      const store = gameStore.getState();
+      const pilotName = this.formatPilotName(
+        store.user?.nickname ?? "",
+        store.player?.level ?? 1
+      );
+      const floatingLabels: ArenaFrameSource["floatingLabels"] = [];
+      const pushFloat = (id: string, textObj?: Phaser.GameObjects.Text) => {
+        const text = textObj?.text?.trim();
+        if (!text || !textObj) return;
+        floatingLabels.push({
+          id,
+          x: textObj.x,
+          y: textObj.y,
+          text,
+          color:
+            typeof textObj.style?.color === "string"
+              ? textObj.style.color
+              : undefined,
+        });
+      };
+      pushFloat("invuln", this.invulnerableText);
+      pushFloat("buff-speed", this.speedBuffText);
+      pushFloat("buff-heal", this.healingBuffText);
+      pushFloat("buff-fury", this.furyBuffText);
+      pushFloat("buff-teleport", this.teleportCastText);
+      if (this.safeZoneTitleLabel?.text?.trim()) {
+        pushFloat("safe-zone-title", this.safeZoneTitleLabel);
+      }
+
+      const hudLabels: ArenaFrameSource["hudLabels"] = [];
+      if (this.sectorText?.text?.trim()) {
+        hudLabels.push({
+          id: "sector",
+          x: 24,
+          y: 78,
+          text: this.sectorText.text,
+          color:
+            typeof this.sectorText.style?.color === "string"
+              ? this.sectorText.style.color
+              : "#9fd9b2",
+        });
+      }
+      const tris = getArena3DView()?.getRenderStats().triangles ?? 0;
+      hudLabels.push({
+        id: "fps",
+        x: 24,
+        y: 58,
+        text: `FPS: ${Math.round(this.game.loop.actualFps)}  ·  Δ: ${tris.toLocaleString("ru-RU")}`,
+        color: "#7f8b9a",
+      });
+
+      const source: ArenaFrameSource = {
+        seq: nextFrameSeq(),
+        focusX: this.player.x,
+        focusY: this.player.y,
+        mapWidth: this.sectorMapWidth,
+        mapHeight: this.sectorMapHeight,
+        localPlayer: this.player,
+        localShipChoice: store.user?.shipChoice ?? null,
+        localPilotName: pilotName,
+        localHealth: this.health,
+        localMaxHealth: this.maxHealth,
+        localAppearanceTint: appearance?.tint,
+        localAppearanceScale:
+          typeof this.player.scaleX === "number" ? this.player.scaleX : undefined,
+        otherPlayers: this.otherPlayers,
+        enemySprites: this.enemySprites,
+        asteroidSprites: this.asteroidSprites,
+        pickupSprites: this.pickupSprites,
+        lasers: this.lasers,
+        remoteLasers: this.remoteLasers,
+        safeZone: this.lastWorldSafeZone,
+        safeZoneLabel: this.safeZoneLabel?.text ?? null,
+        gravityPits: this.lastWorldGravityPits,
+        blackHoleSprites: this.blackHoleSprites,
+        continuousLaserBeams: this.arena3dBeamSegments,
+        whips: this.arena3dWhips,
+        floatingLabels,
+        hudLabels,
+      } as ArenaFrameSource;
+      publishArenaFrame(buildArenaFrame(source));
+    }
+
     private updateHealthBar() {
       if (!this.healthBar) {
         return;
@@ -720,6 +891,8 @@ const createSpaceArenaScene = (
     }
 
     private updateEnemyHealthBar(enemy: Phaser.Physics.Arcade.Sprite) {
+      // Arena3D draws HP in the HTML overlay — skip Phaser Graphics redraws.
+      if (this.arena3dEnabled) return;
       const bar = enemy.getData("healthBar") as
         | Phaser.GameObjects.Graphics
         | undefined;
@@ -744,6 +917,8 @@ const createSpaceArenaScene = (
     }
 
     private updateEnemyNameText(enemy: Phaser.Physics.Arcade.Sprite) {
+      // Arena3D draws names in the HTML overlay — skip Phaser Text updates.
+      if (this.arena3dEnabled) return;
       const nameText = enemy.getData("nameText") as
         | Phaser.GameObjects.Text
         | undefined;
@@ -752,7 +927,7 @@ const createSpaceArenaScene = (
       }
       const level = (enemy.getData("level") as number | undefined) ?? 1;
       const textureKey = enemy.texture.key;
-      const displayName = MONSTER_DEFS[textureKey]?.name ?? "Monster";
+      const displayName = MONSTER_DEFS[textureKey]?.name ?? "Тварь";
       const playerLevel = gameStore.getState().player?.level ?? 1;
       nameText.setText(`${displayName} Lv.${level}`);
       nameText.setColor(monsterNameColor(level, playerLevel));
@@ -797,6 +972,8 @@ const createSpaceArenaScene = (
       }
       this.physics.world.setBounds(0, 0, sector.width, sector.height);
       this.cameras.main.setBounds(0, 0, sector.width, sector.height);
+      this.sectorMapWidth = Math.max(1, sector.width);
+      this.sectorMapHeight = Math.max(1, sector.height);
       if (this.sectorText) {
         const name = formatSectorDisplayName(sector.name ?? undefined);
         const titlePart = sector.title ? `, ${sector.title}` : "";
@@ -859,7 +1036,8 @@ const createSpaceArenaScene = (
       const level = store.player?.level ?? 1;
       const skillLevels = store.player?.mutations?.skillLevels ?? {};
       const appearance =
-        store.keeperAppearance ?? computeKeeperAppearance(level, skillLevels);
+        store.keeperAppearance ??
+        computeKeeperAppearance(level, skillLevels, {}, store.user?.id);
       applyKeeperAppearanceToSprite(this, this.player, choice, appearance);
       this.appliedLevelScale = appearance.scale;
       this.playerSpeedMultiplier =
@@ -876,7 +1054,8 @@ const createSpaceArenaScene = (
       const level = store.player?.level ?? 1;
       const skillLevels = store.player?.mutations?.skillLevels ?? {};
       const appearance =
-        store.keeperAppearance ?? computeKeeperAppearance(level, skillLevels);
+        store.keeperAppearance ??
+        computeKeeperAppearance(level, skillLevels, {}, store.user?.id);
       gameStore.getState().setKeeperAppearance(appearance);
       applyKeeperAppearanceToSprite(this, this.player, choice, appearance);
       syncAuraPosition(this.player);
@@ -976,6 +1155,8 @@ const createSpaceArenaScene = (
       if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
         return;
       }
+      // First presence update counts as an action — drop infinite spawn sentinel locally.
+      this.beginSpawnImmunityCountdownIfNeeded();
       this.socket.send(
         JSON.stringify({
           type: "update",
@@ -996,6 +1177,17 @@ const createSpaceArenaScene = (
     }
     private setServerTimeOffset(offset: number): void {
       this.serverTimeOffset = offset;
+    }
+    /** Used by socketDispatch / connectSocket — must not assign invulnerableUntil via interface. */
+    setInvulnerableUntil(ms: number): void {
+      this.invulnerableUntil = ms;
+    }
+    /** Client mirror of server startSpawnImmunityIfNeeded (sentinel → timed shield). */
+    private beginSpawnImmunityCountdownIfNeeded(): void {
+      if (this.invulnerableUntil < SPAWN_IMMUNITY_UNTIL_FIRST_ACTION) {
+        return;
+      }
+      this.invulnerableUntil = Date.now() + SPAWN_IMMUNITY_AFTER_ACTION_MS;
     }
     private getSelfId(): number | undefined {
       return gameStore.getState().user?.id;
@@ -1483,107 +1675,27 @@ const createSpaceArenaScene = (
         if (this.fpsText) {
           this.fpsText.setText(`FPS: ${Math.round(this.game.loop.actualFps)}`);
         }
-        if (this.invulnerableText) {
-          const remaining = this.invulnerableUntil - Date.now();
-          if (remaining > 0) {
-            const label =
-              remaining >= SPAWN_IMMUNITY_UNTIL_FIRST_ACTION / 2
-                ? "Невосприимчивость: до первого действия"
-                : `Невосприимчивость: ${(remaining / 1000).toFixed(1)} сек.`;
-            this.invulnerableText.setText(label);
-            this.invulnerableText.setPosition(
-              this.player.x,
-              this.player.y - 86
-            );
-            this.invulnerableText.setDepth(this.player.depth + 5);
-          } else {
-            this.invulnerableText.setText("");
-          }
-        }
-        if (this.speedBuffText) {
-          const speedEffect = gameStore.getState().activeSkillEffect;
-          const speedActive =
-            speedEffect?.skillId === "movement_speed_5s" &&
-            (speedEffect?.expiresAt ?? 0) > Date.now();
-          if (speedActive && speedEffect?.expiresAt) {
-            const remaining = speedEffect.expiresAt - Date.now();
-            const seconds = (remaining / 1000).toFixed(1);
-            this.speedBuffText.setText(`Ускорение: ${seconds} сек.`);
-            this.speedBuffText.setPosition(this.player.x, this.player.y - 100);
-            this.speedBuffText.setDepth(this.player.depth + 5);
-          } else {
-            this.speedBuffText.setText("");
-          }
-        }
-        if (this.healingBuffText) {
-          const healingEffect = gameStore.getState().activeSkillEffect;
-          const healingActive =
-            healingEffect?.skillId === "healing_5s" &&
-            (healingEffect?.expiresAt ?? 0) > Date.now();
-          if (healingActive && healingEffect?.expiresAt) {
-            const remaining = healingEffect.expiresAt - Date.now();
-            const seconds = (remaining / 1000).toFixed(1);
-            this.healingBuffText.setText(`Лечение: ${seconds} сек.`);
-            this.healingBuffText.setPosition(
-              this.player.x,
-              this.player.y - 114
-            );
-            this.healingBuffText.setDepth(this.player.depth + 5);
-          } else {
-            this.healingBuffText.setText("");
-          }
-        }
-        if (this.furyBuffText) {
-          const furyEffect = gameStore.getState().activeSkillEffect;
-          const furyActive =
-            furyEffect?.skillId === "fury_7s" &&
-            (furyEffect?.expiresAt ?? 0) > Date.now();
-          if (furyActive && furyEffect?.expiresAt) {
-            const remaining = furyEffect.expiresAt - Date.now();
-            const seconds = (remaining / 1000).toFixed(1);
-            this.furyBuffText.setText(`Ярость: ${seconds} сек.`);
-            this.furyBuffText.setPosition(this.player.x, this.player.y - 128);
-            this.furyBuffText.setDepth(this.player.depth + 5);
-          } else {
-            this.furyBuffText.setText("");
-          }
-        }
-        if (this.teleportCastText) {
-          const teleportEffect = gameStore.getState().activeSkillEffect;
-          const teleportCasting =
-            teleportEffect?.skillId === "teleport_3s" &&
-            (teleportEffect?.expiresAt ?? 0) > Date.now();
-          if (teleportCasting && teleportEffect?.expiresAt) {
-            const remaining = teleportEffect.expiresAt - Date.now();
-            const seconds = (remaining / 1000).toFixed(1);
-            this.teleportCastText.setText(`Телепорт: ${seconds} сек.`);
-            this.teleportCastText.setPosition(
-              this.player.x,
-              this.player.y - 142
-            );
-            this.teleportCastText.setDepth(this.player.depth + 5);
-            if (!this.teleportChannelGraphics) {
-              this.teleportChannelGraphics = this.add
-                .graphics()
-                .setDepth((this.player.depth ?? 0) - 1);
-            }
-            this.teleportChannelGraphics.clear();
-            const pulse = 0.25 + 0.12 * Math.sin(Date.now() / 120);
-            this.teleportChannelGraphics.fillStyle(0xb794f6, pulse);
-            this.teleportChannelGraphics.fillCircle(
-              this.player.x,
-              this.player.y,
-              36
-            );
-          } else {
-            this.teleportCastText.setText("");
-            if (this.teleportChannelGraphics) {
-              this.teleportChannelGraphics.destroy();
-              this.teleportChannelGraphics = undefined;
-            }
-          }
-        }
 
+        handleSkillEffectsTick({
+          invulnerableUntil: this.invulnerableUntil,
+          invulnerableText: this.invulnerableText,
+          speedBuffText: this.speedBuffText,
+          healingBuffText: this.healingBuffText,
+          furyBuffText: this.furyBuffText,
+          teleportCastText: this.teleportCastText,
+          teleportChannelGraphics: this.teleportChannelGraphics,
+          setTeleportChannelGraphics: (g) => {
+            this.teleportChannelGraphics = g;
+          },
+          furyFlameEmitter: this.furyFlameEmitter,
+          skillKeys: this.skillKeys,
+          isChatInputFocused: () => this.isChatInputFocused(),
+          isInvulnerable: () => this.isInvulnerable(),
+          player: this.player,
+          add: this.add,
+        });
+
+        this.publishArena3DFrame();
         return;
       }
 
@@ -1672,9 +1784,10 @@ const createSpaceArenaScene = (
 
       if (movement.isDead) {
         this.handleRemoteInterpolationAndEnemies();
-        if (this.fpsText) {
+        if (this.fpsText && !this.arena3dEnabled) {
           this.fpsText.setText(`FPS: ${Math.round(this.game.loop.actualFps)}`);
         }
+        this.publishArena3DFrame();
         return;
       }
 
@@ -1726,9 +1839,18 @@ const createSpaceArenaScene = (
         lastContinuousLaserAt: this.lastContinuousLaserAt,
         lastContinuousLaserHitAt: this.lastContinuousLaserHitAt,
         continuousLaserBeams: this.continuousLaserBeams,
+        whipStrike: this.whipStrike,
+        setWhipStrike: (strike) => {
+          this.whipStrike = strike;
+        },
+        continuousLaserSfxOn: this.continuousLaserSfxOn,
+        setContinuousLaserSfxOn: (on) => {
+          this.continuousLaserSfxOn = on;
+        },
         aimRotation: this.aimRotation,
         enemies: this.enemies,
         otherPlayersGroup: this.otherPlayersGroup,
+        asteroidSprites: this.asteroidSprites,
         mobileState: this.mobileState,
         spaceKey: this.spaceKey,
         physics: this.physics,
@@ -1748,9 +1870,15 @@ const createSpaceArenaScene = (
         setLastContinuousLaserHitAt: (time) => {
           this.lastContinuousLaserHitAt = time;
         },
+        setArena3dBeamSegments: (beams) => {
+          this.arena3dBeamSegments = beams;
+        },
+        setArena3dWhips: (whips) => {
+          this.arena3dWhips = whips;
+        },
       });
 
-      if (this.background) {
+      if (this.background && !this.arena3dEnabled) {
         const body = this.player.body as Phaser.Physics.Arcade.Body;
         this.background.tilePositionX += body.velocity.x * 0.01;
         this.background.tilePositionY += body.velocity.y * 0.01;
@@ -1759,26 +1887,25 @@ const createSpaceArenaScene = (
       this.handleRemoteInterpolationAndEnemies();
 
       this.player.setDepth(this.player.y);
-      if (this.healthBar) {
+      if (this.healthBar && !this.arena3dEnabled) {
         this.healthBar.setPosition(this.player.x, this.player.y - 60);
         this.healthBar.setDepth(this.player.depth + 3);
         this.updateHealthBar();
       }
       if (this.player) syncAuraPosition(this.player);
-      if (this.playerNameText) {
+      if (this.playerNameText && !this.arena3dEnabled) {
         const nickname = gameStore.getState().user?.nickname ?? "";
         const level = gameStore.getState().player?.level ?? 1;
         this.playerNameText.setText(this.formatPilotName(nickname, level));
         this.playerNameText.setPosition(this.player.x, this.player.y - 68);
         this.playerNameText.setDepth(this.player.depth + 4);
       }
-      if (this.fpsText) {
+      if (this.fpsText && !this.arena3dEnabled) {
         this.fpsText.setText(`FPS: ${Math.round(this.game.loop.actualFps)}`);
       }
 
-
-      // Main music: duck to 25% when low health so tension track is audible
       this.audioManager.updateVolumes(gameStore.getState());
+      this.publishArena3DFrame();
     }
 
 

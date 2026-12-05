@@ -1,7 +1,46 @@
 import type { WorldState, PhaserModule } from "./types";
 import type Phaser from "phaser";
+import { isArena3DEnabled } from "../Arena3D/isArena3DEnabled";
 import { MONSTER_DEFS } from "./monsterDefs";
 import { formatSectorDisplayName } from "./utils";
+
+/**
+ * Arcade circle for asteroids.
+ * Sim sprites are blank pads; Arena3D rock meshes are smaller than the pad.
+ * Keep the fraction low or the player hits an invisible wall before the mesh.
+ */
+export function asteroidCollisionRadius(
+  sprite: Phaser.Physics.Arcade.Sprite
+): number {
+  const dim = Math.max(sprite.displayWidth, sprite.displayHeight);
+  if (isArena3DEnabled()) {
+    // ~0.05 of blank pad ≈ rock silhouette; was 0.09 and still felt like a wall
+    // when refreshBody() wiped the circle (see applyAsteroidBody call order).
+    return Math.max(4, dim * 0.05);
+  }
+  return Math.max(8, dim * 0.28);
+}
+
+/**
+ * Apply circle AFTER any refreshBody() — Phaser refreshBody/updateFromGameObject
+ * resets StaticBody size to the full sprite frame and undoes a prior setCircle.
+ */
+function applyAsteroidBody(sprite: Phaser.Physics.Arcade.Sprite): void {
+  const radius = asteroidCollisionRadius(sprite);
+  const body = sprite.body as Phaser.Physics.Arcade.Body | null;
+  if (!body) return;
+  body.setCircle(radius);
+  body.setOffset(
+    sprite.displayWidth / 2 - radius,
+    sprite.displayHeight / 2 - radius
+  );
+  if (
+    "updateCenter" in body &&
+    typeof (body as { updateCenter?: () => void }).updateCenter === "function"
+  ) {
+    (body as { updateCenter: () => void }).updateCenter();
+  }
+}
 
 type BlackHoleEntry = {
   sprite: Phaser.Physics.Arcade.Sprite;
@@ -145,14 +184,18 @@ export function syncWorld(
       .setData("id", pickup.id);
     sprite.setScale(pickup.resource === "tokens" ? 0.85 : 0.8);
     sprite.setImmovable(true);
-    scene.tweens.add({
-      targets: sprite,
-      y: sprite.y - 8,
-      duration: 1200,
-      yoyo: true,
-      repeat: -1,
-      ease: "Sine.inOut",
-    });
+    if (isArena3DEnabled()) {
+      sprite.setVisible(false);
+    } else {
+      scene.tweens.add({
+        targets: sprite,
+        y: sprite.y - 8,
+        duration: 1200,
+        yoyo: true,
+        repeat: -1,
+        ease: "Sine.inOut",
+      });
+    }
     scene.pickupSprites.set(pickup.id, sprite);
   }
   for (const [id, sprite] of scene.pickupSprites.entries()) {
@@ -173,34 +216,19 @@ export function syncWorld(
         existing.scaleY !== asteroid.scale
       ) {
         existing.setScale(asteroid.scale);
-        const radius =
-          Math.max(existing.displayWidth, existing.displayHeight) * 0.35;
-        const body = existing.body as Phaser.Physics.Arcade.Body | null;
-        if (body) {
-          body.setCircle(radius);
-          body.setOffset(
-            existing.displayWidth / 2 - radius,
-            existing.displayHeight / 2 - radius
-          );
-        }
       }
+      // refreshBody first (pos/scale), then shrink circle — reverse order restores full pad hitbox.
       existing.refreshBody();
+      applyAsteroidBody(existing);
       continue;
     }
     const sprite = scene.asteroids
       .create(asteroid.x, asteroid.y, asteroid.texture)
       .setScale(asteroid.scale) as Phaser.Physics.Arcade.Sprite;
-    const radius = Math.max(sprite.displayWidth, sprite.displayHeight) * 0.35;
-    const body = sprite.body as Phaser.Physics.Arcade.Body | null;
-    if (body) {
-      body.setCircle(radius);
-      body.setOffset(
-        sprite.displayWidth / 2 - radius,
-        sprite.displayHeight / 2 - radius
-      );
-    }
     sprite.setData("id", asteroid.id);
     sprite.refreshBody();
+    applyAsteroidBody(sprite);
+    if (isArena3DEnabled()) sprite.setVisible(false);
     scene.asteroidSprites.set(asteroid.id, sprite);
   }
   for (const [id, sprite] of scene.asteroidSprites.entries()) {
@@ -220,11 +248,16 @@ export function syncWorld(
       existing.setDepth(enemy.y);
       if (existing.texture.key !== enemy.texture) {
         existing.setTexture(enemy.texture);
-        const animKey = MONSTER_DEFS[enemy.texture]?.animKey;
-        if (animKey) {
-          existing.play(animKey);
+        if (!isArena3DEnabled()) {
+          const animKey = MONSTER_DEFS[enemy.texture]?.animKey;
+          if (animKey) {
+            existing.play(animKey);
+          } else {
+            existing.anims?.stop();
+          }
         } else {
           existing.anims?.stop();
+          existing.setVisible(false);
         }
       }
       existing.setData("level", enemy.level);
@@ -235,6 +268,7 @@ export function syncWorld(
       scene.updateEnemyNameText(existing);
       continue;
     }
+    const arena3d = isArena3DEnabled();
     const sprite = scene.enemies
       .create(enemy.x, enemy.y, enemy.texture)
       .setScale(
@@ -257,25 +291,31 @@ export function syncWorld(
     sprite.setData("damage", enemy.damage);
     sprite.setData("health", enemy.health);
     sprite.setData("maxHealth", enemy.maxHealth);
-    const bar = scene.add.graphics();
-    sprite.setData("healthBar", bar);
-    const nameText = scene.add.text(sprite.x, sprite.y, "", {
-      fontFamily: "Arial",
-      fontSize: "12px",
-      color: "#ffffff",
-    });
-    nameText.setOrigin(0.5, 1);
-    sprite.setData("nameText", nameText);
+    // 3D view owns visuals — keep Arcade bodies only (no anim / name / HP draw).
+    if (arena3d) {
+      sprite.setVisible(false);
+      sprite.anims?.stop();
+    } else {
+      const bar = scene.add.graphics();
+      sprite.setData("healthBar", bar);
+      const nameText = scene.add.text(sprite.x, sprite.y, "", {
+        fontFamily: "Arial",
+        fontSize: "12px",
+        color: "#ffffff",
+      });
+      nameText.setOrigin(0.5, 1);
+      sprite.setData("nameText", nameText);
+      const animKey = MONSTER_DEFS[enemy.texture]?.animKey;
+      if (animKey) {
+        sprite.play(animKey);
+      } else {
+        sprite.anims?.stop();
+      }
+      scene.updateEnemyHealthBar(sprite);
+      scene.updateEnemyNameText(sprite);
+    }
     sprite.setRotation(enemy.rotation);
     sprite.setDepth(enemy.y);
-    const animKey = MONSTER_DEFS[enemy.texture]?.animKey;
-    if (animKey) {
-      sprite.play(animKey);
-    } else {
-      sprite.anims?.stop();
-    }
-    scene.updateEnemyHealthBar(sprite);
-    scene.updateEnemyNameText(sprite);
     scene.enemySprites.set(enemy.id, sprite);
   }
   for (const [id, sprite] of scene.enemySprites.entries()) {

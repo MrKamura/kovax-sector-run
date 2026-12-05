@@ -1,0 +1,14 @@
+Quaternius Ultimate Monsters (CC0 1.0)
+https://quaternius.com/packs/ultimatemonsters.html
+https://poly.pizza/bundle/Ultimate-Monsters-Bundle-5oyGWAmOB6
+
+Mirrored locally for Kovax Arena3D enemy visuals.
+No attribution required; credit appreciated.
+
+Local GLBs (subset of the pack):
+  alien, alpaking, alpaking_evolved, armabee, armabee_evolved,
+  birb, blue_demon, cactoro, chicken, demon, dragon_evolved,
+  fish, frog, ghost, ghost_skull, giant, glub, glub_evolved,
+  goblin, goleling, goleling_evolved, green_blob, green_spiky_blob,
+  hywirl, mushnub, mushnub_evolved, mushroom_king, orc, pink_slime,
+  squidle, wizard, yeti

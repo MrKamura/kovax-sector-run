@@ -51,9 +51,9 @@ export interface SocketDispatchContext {
   playTeleportOutEffect?(x: number, y: number): void;
   playTeleportInEffect?(x: number, y: number): void;
   
-  // Invulnerability
+  // Invulnerability — always mutate via setter (do not assign context.invulnerableUntil)
   isInvulnerable?(): boolean;
-  invulnerableUntil?: number;
+  setInvulnerableUntil(ms: number): void;
   
   // World sync
   applySectorInfo(sector: any): void;
@@ -168,42 +168,41 @@ function handlePresenceMessage(
   const players = msg.players;
   const seen = new Set<number>();
   
-  // Update or add remote players
   for (const entry of players) {
-    seen.add(entry.userId);
-    const selfEntry = entry.userId === selfId;
-    
-    if (selfEntry) {
-      if (entry.invulnerableUntil && context.invulnerableUntil !== undefined) {
-        context.invulnerableUntil = entry.invulnerableUntil;
-      }
-      if (context.onSelfAppearance && entry.shipChoice) {
-        context.onSelfAppearance({
-          shipChoice: entry.shipChoice,
-        });
+    if (selfId != null && entry.userId === selfId) {
+      // Do NOT sync invulnerableUntil from presence — self messages own that field.
+      const appearance = (entry as { appearance?: unknown }).appearance;
+      if (appearance) {
+        context.onSelfAppearance?.(appearance);
       }
       continue;
     }
-    
-    let remote = context.otherPlayers.get(entry.userId);
-    if (!remote) {
-      remote = {
-        sprite: null,
-        nameText: null,
-        healthBar: null,
-        lastFiringAt: 0,
-        huntedExpiresAt: entry.huntedExpiresAt ?? undefined,
-      };
+
+    if (entry.isDead) {
+      const remote = context.otherPlayers.get(entry.userId);
+      if (remote) {
+        remote.sprite?.destroy?.();
+        remote.nameText?.destroy?.();
+        remote.healthBar?.destroy?.();
+        context.otherPlayers.delete(entry.userId);
+        context.remoteSnapshots.delete(entry.userId);
+      }
+      continue;
     }
-    
+
+    seen.add(entry.userId);
     context.upsertRemotePlayer(entry);
     context.queueRemoteSnapshot(entry);
   }
-  
-  // Clean up players who are no longer present
-  const e = context.otherPlayers.entries();
-  for (const [userId, remote] of e) {
+
+  for (const [userId] of context.otherPlayers.entries()) {
     if (!seen.has(userId)) {
+      const remote = context.otherPlayers.get(userId);
+      if (remote) {
+        remote.sprite?.destroy?.();
+        remote.nameText?.destroy?.();
+        remote.healthBar?.destroy?.();
+      }
       context.otherPlayers.delete(userId);
       context.remoteSnapshots.delete(userId);
     }
@@ -240,22 +239,15 @@ function handleSelfMessage(
   context: SocketDispatchContext
 ): void {
   if (msg.type !== "self") return;
-  
-  if (msg.invulnerableUntil !== undefined && context.invulnerableUntil !== undefined) {
-    context.invulnerableUntil = msg.invulnerableUntil;
+
+  if (typeof msg.invulnerableUntil === "number") {
+    context.setInvulnerableUntil(msg.invulnerableUntil);
   }
-  
-  if (msg.posX !== undefined && context.player) {
-    context.player.x = msg.posX;
-  }
-  if (msg.posY !== undefined && context.player) {
-    context.player.y = msg.posY;
-  }
-  
-  if (msg.vengeance && gameStore.getState().setVengeance) {
+
+  if (msg.vengeance !== undefined) {
     gameStore.getState().setVengeance(msg.vengeance);
   }
-  if (msg.hunted && gameStore.getState().setHunted) {
+  if (msg.hunted !== undefined) {
     gameStore.getState().setHunted(msg.hunted);
   }
 }

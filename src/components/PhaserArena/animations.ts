@@ -6,44 +6,34 @@ function createKeeperAnim(
   scene: Phaser.Scene,
   sheetKey: KeeperSheetKey,
   animKey: string,
-  row: number,
-  startCol = 0,
-  frameCount = 3,
   opts?: { frameRate?: number; repeat?: number }
 ): void {
   if (scene.anims.exists(animKey)) return;
-  const start = row * 9 + startCol;
-  const end = start + Math.max(0, frameCount - 1);
+  if (!scene.textures.exists(sheetKey)) return;
   scene.anims.create({
     key: animKey,
-    frames: scene.anims.generateFrameNumbers(sheetKey, { start, end }),
+    frames: [{ key: sheetKey, frame: 0 }],
     frameRate: opts?.frameRate ?? 6,
     repeat: opts?.repeat ?? -1,
   });
 }
 
-/**
- * Creates all Space Arena animations (keeper idles/attack/blind, blackHolePulse).
- * Safe to call multiple times; skips already existing animations.
- */
+/** Keeper clips are single generated frames — 2D sprite sheets are gone. */
 export function createSpaceArenaAnimations(scene: Phaser.Scene): void {
-  // Idle (first 3 frames of row 0)
-  createKeeperAnim(scene, "mob_keeper19", "mob_keeper19_idle", 0, 0, 3);
-  createKeeperAnim(scene, "mob_keeper20", "mob_keeper20_idle", 0, 0, 3);
-  // Attack (eye-laser frames) — must NOT loop
-  createKeeperAnim(scene, "mob_keeper19", "mob_keeper19_attack", 0, 3, 3, {
+  createKeeperAnim(scene, "mob_keeper19", "mob_keeper19_idle");
+  createKeeperAnim(scene, "mob_keeper20", "mob_keeper20_idle");
+  createKeeperAnim(scene, "mob_keeper19", "mob_keeper19_attack", {
     frameRate: 10,
     repeat: 0,
   });
-  createKeeperAnim(scene, "mob_keeper20", "mob_keeper20_attack", 3, 3, 3, {
+  createKeeperAnim(scene, "mob_keeper20", "mob_keeper20_attack", {
     frameRate: 10,
     repeat: 0,
   });
-  // Blind (last row of each sheet)
-  createKeeperAnim(scene, "mob_keeper19", "mob_keeper19_blind", 5, 0, 3);
-  createKeeperAnim(scene, "mob_keeper20", "mob_keeper20_blind", 5, 0, 3);
+  createKeeperAnim(scene, "mob_keeper19", "mob_keeper19_blind");
+  createKeeperAnim(scene, "mob_keeper20", "mob_keeper20_blind");
 
-  if (!scene.anims.exists("blackHolePulse")) {
+  if (!scene.anims.exists("blackHolePulse") && scene.textures.exists("black_hole_1")) {
     scene.anims.create({
       key: "blackHolePulse",
       frames: [

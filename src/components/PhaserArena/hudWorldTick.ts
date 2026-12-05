@@ -27,8 +27,6 @@ export interface HudWorldTickContext {
   timeNow: number;
   add: Phaser.GameObjects.GameObjectFactory;
   audioManager: {
-    startLowHealthMusic: () => void;
-    stopLowHealthMusic: () => void;
     playHeartbeatSound: () => void;
   };
 }
@@ -86,7 +84,7 @@ export function handleHudWorldTick(context: HudWorldTickContext): void {
   const cam = cameras.main;
 
   if (lowHealth) {
-    audioManager.startLowHealthMusic();
+    // Tension BGM disabled; vignette / shake / heartbeat SFX only.
     let vignette = context.lowHealthVignette;
     if (!vignette) {
       vignette = add.graphics().setDepth(9999);
@@ -105,10 +103,7 @@ export function handleHudWorldTick(context: HudWorldTickContext): void {
       context.setLastHeartbeatAt(timeNow);
       audioManager.playHeartbeatSound();
     }
-  } else {
-    audioManager.stopLowHealthMusic();
-    if (context.lowHealthVignette) {
-      context.lowHealthVignette.setVisible(false);
-    }
+  } else if (context.lowHealthVignette) {
+    context.lowHealthVignette.setVisible(false);
   }
 }

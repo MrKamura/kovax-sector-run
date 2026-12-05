@@ -13,18 +13,18 @@ Code: `server/` (game logic in `server/game/`). No DI framework — all services
 | SectorService | `game/sector.service.ts` | 25 sectors, world, BH, safe zone |
 | BroadcastService | `game/broadcast.service.ts` | Sector broadcasts |
 | PlayerService | `game/player.service.ts` | Position, exp, spawn immunity |
-| QuestService | `game/quest.service.ts` | Daily mob/PvP |
+| QuestService | `game/quest.service.ts` | Thin facade over `QuestAvailabilityService` / `QuestProgressService` / `QuestResetService` |
 | ChatService | `game/chat.service.ts` | Chat |
 | TournamentService | `game/tournament.service.ts` | Weekly leaderboard |
-| DbService | `game/db.service.ts` | pg Pool, cookies, user |
+| DbService | `game/db.service.ts` | Thin facade over `PlayerRepository` + `QuestRepository`; pg Pool, cookies, user |
 | WorldTick | `game/world-tick.service.ts` | World tick, vengeance, quest reset |
 
 **Important:** no DI framework. All services are constructed once in `server/container.ts` (`createGameServices()`) and shared by the gateway, the world tick and the message handler. New service → build it in the container (dependency order) + add to `GameServices`.
 
-Handler types live in `server/game/game/handlers/types.ts` to avoid circular imports between the message handler and specialized handlers like combat and skills.
+Handler types live in `server/game/game/handlers/types.ts` to avoid circular imports between the message handler and specialized handlers like combat and skills. Each handler declares a narrow port type (`SkillsHandlerPorts`, `TravelHandlerPorts`, etc.) via `Pick<HandlerServices, …>` so it only depends on the services it actually uses (ISP). The full `HandlerServices` object is still passed at runtime — structural typing makes this zero-cost.
 
 Specialized handlers:
-- `CombatHandler`: handles `enemy_hit` and `player_hit`
+- `CombatHandler`: thin facade delegating to `CombatPveHandler` (`enemy_hit`) and `CombatPvpHandler` (`player_hit`)
 - `SkillsHandler`: handles skill_* messages (immunity, healing, fury, gravity pit, teleport) with shared safe-zone/spawn-immunity logic
 - `TravelHandler`: handles `use_black_hole` and `travel_lower_grade` with sector transition logic
 - `QuestWsHandler`: handles `start_quest` and `cancel_quest` WebSocket messages
@@ -129,7 +129,7 @@ Source of truth: `server/game/config/constants.ts` + `server/game/game/utils.ts`
 | Param | Value |
 |-------|-------|
 | Sector size | 4400×3200 (base 2200×1600 ×2); capacity 20 |
-| Population | base consts × area (×4 for current sectors): pickups 48 (base 12), enemies 32 (base 8), asteroids 208 (base 52); enemy respawn 12 s, pickup 7 s |
+| Population | base consts × area (×4 for current sectors): pickups 48 (base 12), enemies 32 (base 8), asteroids **64** (base **16**, was 52→208); enemy respawn 12 s, pickup 7 s |
 | Enemies | speed 90, vision 520, roam radius 260 (roam speed ×0.5); HP `90 + (lvl−1)×40`, damage `4 + (lvl−1)` |
 | Black holes | ≤6 per sector; appear after 6 s, live 60 s; warp only to adjacent levels; target-grade weights white 1 / green 0.5 / yellow ⅓ / purple 0.25 / gold 0.2 |
 | Safe zone | radius 120, 60 s, cooldown 5 min; +4 HP/s inside; 5 s immunity on exit |

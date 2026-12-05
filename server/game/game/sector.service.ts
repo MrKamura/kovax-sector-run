@@ -21,6 +21,7 @@ import {
   PVE_DEATH_PENALTY_PERCENT_BY_GRADE,
   PVP_DEATH_PENALTY_EXTRA_MULT,
 } from "../config/constants";
+import { ENEMY_TEXTURES_BY_GRADE } from "../shared/enemyRoster";
 import type { Sector, SectorWorld, BlackHoleState, SafeZoneState } from "./types";
 import { PresenceService } from "./presence.service";
 import { DbService } from "./db.service";
@@ -170,10 +171,15 @@ export class SectorService {
     const minLvl = Math.max(1, enemyMinLevel ?? 1);
     const maxLvl = Math.min(100, enemyMaxLevel ?? 5);
     const { x, y } = this.randomPositionInSector(width, height, 160);
-    const texture =
-      enemyTextures?.length > 0
-        ? enemyTextures[randInt(0, enemyTextures.length - 1)]
-        : "enemy_blue_1";
+    const gradePool =
+      ENEMY_TEXTURES_BY_GRADE[Math.max(1, Math.min(5, sector.grade ?? sector.level ?? 1))];
+    const pool =
+      gradePool && gradePool.length > 0
+        ? gradePool
+        : enemyTextures?.length
+          ? enemyTextures
+          : (["enemy_blue_1"] as const);
+    const texture = pool[randInt(0, pool.length - 1)] ?? "enemy_blue_1";
     const fixedLevel = ENEMY_TYPE_LEVEL[texture];
     const rawLevel = fixedLevel ?? randInt(minLvl, maxLvl);
     const level = Math.max(minLvl, Math.min(maxLvl, rawLevel));
@@ -233,6 +239,15 @@ export class SectorService {
     for (let i = 0; i < neededEnemies; i++) this.spawnEnemy(sector);
     const neededAsteroids = Math.max(0, asteroids - sector.world.asteroids.size);
     for (let i = 0; i < neededAsteroids; i++) this.spawnAsteroid(sector);
+    // Trim excess when ASTEROID_COUNT is lowered (no full sector rebuild needed).
+    if (sector.world.asteroids.size > asteroids) {
+      const excess = sector.world.asteroids.size - asteroids;
+      const ids = Array.from(sector.world.asteroids.keys());
+      for (let i = 0; i < excess; i++) {
+        const id = ids[ids.length - 1 - i];
+        if (id != null) sector.world.asteroids.delete(id);
+      }
+    }
   }
 
   private static normalizeSectorLevel(level: unknown): number {

@@ -1,6 +1,11 @@
 import { useEffect, useRef } from "react";
 import { gameStore } from "@/store/gameStore";
 import { createSpaceArenaScene } from "./PhaserArena";
+import {
+  Arena3DView,
+  attachArena3DView,
+  isArena3DEnabled,
+} from "./Arena3D";
 
 type SpaceArenaProps = {
   paused?: boolean;
@@ -9,17 +14,30 @@ type SpaceArenaProps = {
 const SpaceArena = ({ paused = false }: SpaceArenaProps) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const gameRef = useRef<import("phaser").Game | null>(null);
+  const arena3dRef = useRef<Arena3DView | null>(null);
   const sceneKeyRef = useRef<string>("SpaceArenaScene");
   const userId = gameStore.getState().user?.id;
+  const arena3d = isArena3DEnabled();
 
   useEffect(() => {
     let game: import("phaser").Game | null = null;
+    let arena3dView: Arena3DView | null = null;
     let mounted = true;
 
     const boot = async () => {
       const Phaser = await import("phaser");
       if (!mounted || !containerRef.current) {
         return;
+      }
+
+      const parent = containerRef.current;
+      parent.style.position = "relative";
+
+      if (arena3d) {
+        arena3dView = new Arena3DView(parent);
+        arena3dRef.current = arena3dView;
+        attachArena3DView(arena3dView);
+        arena3dView.start();
       }
 
       const { collectResource } = gameStore.getState();
@@ -32,15 +50,25 @@ const SpaceArena = ({ paused = false }: SpaceArenaProps) => {
         damagePlayer
       );
 
-      const width = containerRef.current.clientWidth || window.innerWidth;
-      const height = containerRef.current.clientHeight || window.innerHeight;
+      const width = parent.clientWidth || window.innerWidth;
+      const height = parent.clientHeight || window.innerHeight;
 
       game = new Phaser.Game({
-        type: Phaser.AUTO,
+        // When Arena3D is on, keep Phaser on Canvas so only Three owns WebGL.
+        type: arena3d ? Phaser.CANVAS : Phaser.AUTO,
         width,
         height,
-        parent: containerRef.current,
-        backgroundColor: "#0f1116",
+        parent,
+        backgroundColor: arena3d ? "#00000000" : "#0f1116",
+        transparent: arena3d,
+        banner: false,
+        // Arena3D: skip canvas clears (camera muted) to save CPU on the dual loop.
+        render: {
+          antialias: !arena3d,
+          transparent: arena3d,
+          clearBeforeRender: !arena3d,
+          powerPreference: arena3d ? "low-power" : "default",
+        },
         scale: {
           mode: Phaser.Scale.RESIZE,
           autoCenter: Phaser.Scale.CENTER_BOTH,
@@ -54,14 +82,22 @@ const SpaceArena = ({ paused = false }: SpaceArenaProps) => {
         scene: SpaceArenaScene,
       });
       gameRef.current = game;
-      // `createSpaceArenaScene()` sets `key: "SpaceArenaScene"`.
       sceneKeyRef.current = "SpaceArenaScene";
+
+      if (arena3d && game.canvas) {
+        // Keep full-size hit target under the Three canvas (pointer-events none on Three).
+        game.canvas.style.opacity = "0";
+        game.canvas.style.position = "absolute";
+        game.canvas.style.inset = "0";
+        game.canvas.style.zIndex = "0";
+      }
 
       const resize = () => {
         const nextWidth = containerRef.current?.clientWidth ?? window.innerWidth;
         const nextHeight =
           containerRef.current?.clientHeight ?? window.innerHeight;
         game?.scale.resize(nextWidth, nextHeight);
+        arena3dView?.resize();
       };
       window.addEventListener("resize", resize);
       game.events.once("destroy", () => {
@@ -73,6 +109,10 @@ const SpaceArena = ({ paused = false }: SpaceArenaProps) => {
 
     return () => {
       mounted = false;
+      attachArena3DView(null);
+      arena3dView?.dispose();
+      arena3dView = null;
+      arena3dRef.current = null;
       if (game) {
         game.destroy(true);
       }
@@ -80,10 +120,11 @@ const SpaceArena = ({ paused = false }: SpaceArenaProps) => {
         gameRef.current = null;
       }
     };
-  }, []);
+  }, [arena3d]);
 
   useEffect(() => {
     const game = gameRef.current;
+    arena3dRef.current?.setPaused(paused);
     if (!game) {
       return;
     }
@@ -91,21 +132,17 @@ const SpaceArena = ({ paused = false }: SpaceArenaProps) => {
       try {
         game.scene.pause(sceneKeyRef.current);
       } catch {
-        // fallback: pause all scenes
         game.scene.getScenes(false).forEach((scene) => scene.scene.pause());
       }
     } else {
       try {
         game.scene.resume(sceneKeyRef.current);
       } catch {
-        // fallback: resume all scenes (including paused ones)
         game.scene.getScenes(false).forEach((scene) => scene.scene.resume());
       }
     }
   }, [paused]);
 
-  // Passive health regen should not be tied to actions like collecting/shooting.
-  // Poll the player endpoint periodically to apply regen server-side.
   useEffect(() => {
     if (!userId) {
       return;
@@ -125,6 +162,3 @@ const SpaceArena = ({ paused = false }: SpaceArenaProps) => {
 };
 
 export default SpaceArena;
-
-
-

@@ -13,7 +13,8 @@ import {
   SPAWN_IMMUNITY_AFTER_ACTION_MS,
 } from "../config/constants";
 import { BASE_KEEPER_ID, progressKeeperId } from "../shared/keeperBase";
-import type { HandlerServices } from "./handlers/types";
+import type { PresenceService } from "./presence.service";
+import type { BroadcastService } from "./broadcast.service";
 import type { PresenceEntry } from "./types";
 
 export const worldSeed = Date.now() % 100000;
@@ -21,7 +22,7 @@ export const worldSeed = Date.now() % 100000;
 export function startSpawnImmunityIfNeeded(
   entry: PresenceEntry | undefined,
   userId: number,
-  services: HandlerServices
+  services: { presence: PresenceService; broadcast: BroadcastService }
 ): void {
   if (!entry || entry.invulnerableUntil < SPAWN_IMMUNITY_UNTIL_FIRST_ACTION) return;
   const now = Date.now();

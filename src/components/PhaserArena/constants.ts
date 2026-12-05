@@ -15,3 +15,6 @@ export const FURY_SIZE_MULT = 1.25;
 
 /** Server sentinel: invulnerable until first action (then countdown starts). */
 export const SPAWN_IMMUNITY_UNTIL_FIRST_ACTION = 1e15;
+
+/** After first action, remaining spawn shield lasts this long (must match server). */
+export const SPAWN_IMMUNITY_AFTER_ACTION_MS = 5000;

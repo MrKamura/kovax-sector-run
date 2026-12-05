@@ -1,7 +1,7 @@
 import type { GameSocket } from "../types";
 import type { PresenceEntry } from "../types";
 import type { ResolvedUser } from "../db.service";
-import { HandlerServices } from "./types";
+import { LifecycleHandlerPorts } from "./types";
 import {
   randInt,
   expToNextLevel,
@@ -25,16 +25,16 @@ import { BASE_KEEPER_ID } from "../../shared/keeperBase";
  * Handles player_dead, respawn, respawn_vengeance, update, and tutorial_complete message types
  */
 export class LifecycleHandler {
-  private readonly services: HandlerServices;
+  private readonly services: LifecycleHandlerPorts;
 
-  constructor(services: HandlerServices) {
+  constructor(services: LifecycleHandlerPorts) {
     this.services = services;
   }
 
   /**
    * Handle player death
    */
-  async handlePlayerDead(user: ResolvedUser, services: HandlerServices): Promise<void> {
+  async handlePlayerDead(user: ResolvedUser, services: LifecycleHandlerPorts): Promise<void> {
     const entry = services.presence.getEntry(user.id);
     if (!entry || entry.isDead) return;
 
@@ -139,7 +139,7 @@ export class LifecycleHandler {
     user: ResolvedUser,
     message: Record<string, unknown>,
     socket: GameSocket,
-    services: HandlerServices
+    services: LifecycleHandlerPorts
   ): Promise<void> {
     const entry = services.presence.getEntry(user.id);
     if (!entry) return;
@@ -331,7 +331,7 @@ export class LifecycleHandler {
   private startSpawnImmunityIfNeeded(
     entry: PresenceEntry | undefined,
     userId: number,
-    services: HandlerServices
+    services: LifecycleHandlerPorts
   ): void {
     if (!entry || entry.invulnerableUntil < SPAWN_IMMUNITY_UNTIL_FIRST_ACTION) return;
     const now = Date.now();
@@ -346,7 +346,7 @@ export class LifecycleHandler {
   async handleUpdate(
     user: ResolvedUser,
     message: Record<string, unknown>,
-    services: HandlerServices
+    services: LifecycleHandlerPorts
   ): Promise<void> {
     const next = services.presence.getEntry(user.id);
     if (!next) return;
@@ -386,7 +386,7 @@ export class LifecycleHandler {
   async handleTutorialComplete(
     user: ResolvedUser,
     message: Record<string, unknown>,
-    services: HandlerServices
+    services: LifecycleHandlerPorts
   ): Promise<void> {
     const entry = services.presence.getEntry(user.id);
     if (!entry) return;

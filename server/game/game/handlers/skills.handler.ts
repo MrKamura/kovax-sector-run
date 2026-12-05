@@ -1,7 +1,7 @@
 import type { GameSocket } from "../types";
 import type { PresenceEntry } from "../types";
 import type { ResolvedUser } from "../db.service";
-import { HandlerServices } from "./types";
+import { SkillsHandlerPorts } from "./types";
 import {
   SPAWN_IMMUNITY_UNTIL_FIRST_ACTION,
   SPAWN_IMMUNITY_AFTER_ACTION_MS,
@@ -18,9 +18,9 @@ import { playstyleKeyForSkillMessage } from "../../shared/keeperAppearance";
  * Handles skill_immunity, skill_healing, skill_fury, skill_gravity_pit, skill_teleport
  */
 export class SkillsHandler {
-  private readonly services: HandlerServices;
+  private readonly services: SkillsHandlerPorts;
 
-  constructor(services: HandlerServices) {
+  constructor(services: SkillsHandlerPorts) {
     this.services = services;
   }
 
@@ -175,7 +175,7 @@ export class SkillsHandler {
     (
       user: ResolvedUser,
       message: Record<string, unknown>,
-      services: HandlerServices,
+      services: SkillsHandlerPorts,
       socket: GameSocket
     ) => void
   > = {
@@ -227,7 +227,7 @@ export class SkillsHandler {
     user: ResolvedUser,
     message: Record<string, unknown>,
     socket: GameSocket,
-    services: HandlerServices
+    services: SkillsHandlerPorts
   ): void {
     const handler = this.skillHandlers[message.type as string];
     if (handler) {

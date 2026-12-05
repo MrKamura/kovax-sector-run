@@ -22,10 +22,6 @@ function getNormalizedMusicVolume(baseVol: number, grade: number): number {
   return Math.min(1, Math.max(0, baseVol * gain));
 }
 
-const LOW_HEALTH_TRACK_OGG = "/assets/music/tension_low_health.ogg";
-const LOW_HEALTH_TRACK_MP3 = "/assets/music/tension_low_health.mp3";
-const LOW_HEALTH_FALLBACK = "/assets/music/SpacyLoop.ogg";
-
 export type AudioManagerState = {
   musicVolume?: number;
   sfxVolume?: number;
@@ -72,9 +68,22 @@ export function createAudioManager(
   let audioContext: AudioContext | undefined;
   let audioUnlocked = false;
   let musicTrack: HTMLAudioElement | undefined;
+  /** Bumps on every main-track replace so stale `play()` cannot overlap. */
+  let musicGeneration = 0;
   let lowHealthMusicTrack: HTMLAudioElement | undefined;
   let continuousLaserSound: HTMLAudioElement | undefined;
   let continuousLaserSynthetic: { oscillator: OscillatorNode; gain: GainNode } | undefined;
+
+  function disposeHtmlAudio(track: HTMLAudioElement | undefined): void {
+    if (!track) return;
+    try {
+      track.pause();
+      track.removeAttribute("src");
+      track.load();
+    } catch {
+      // ignore
+    }
+  }
 
   function ensureAudioContext(): AudioContext {
     if (audioContext?.state === "closed") {
@@ -122,12 +131,15 @@ export function createAudioManager(
       const raw = getCurrentSectorLevel();
       const grade = Number.isFinite(raw) && raw >= 1 && raw <= 5 ? raw : 1;
       const url = getMainMusicUrlForGrade(grade);
+      const gen = ++musicGeneration;
       const track = new Audio(url);
       track.loop = true;
       const musicVol = getState().musicVolume ?? 0.45;
       track.volume = getNormalizedMusicVolume(musicVol, grade);
-      void track.play().catch(() => {});
       musicTrack = track;
+      void track.play().then(() => {
+        if (gen !== musicGeneration) disposeHtmlAudio(track);
+      }).catch(() => {});
     } catch {
       // ignore
     }
@@ -146,83 +158,43 @@ export function createAudioManager(
     const url = getMainMusicUrlForGrade(safeGrade);
     const musicVol = getState().musicVolume ?? 0.45;
     const baseVol = Math.max(0, Math.min(1, musicVol));
-    const lowHealth = getState().lowHealthActive;
-    const vol = getNormalizedMusicVolume(lowHealth ? baseVol * 0.25 : baseVol, safeGrade);
-    try {
-      musicTrack.pause();
-      musicTrack.currentTime = 0;
-    } catch {
-      // ignore
-    }
+    const vol = getNormalizedMusicVolume(baseVol, safeGrade);
+    const gen = ++musicGeneration;
+    disposeHtmlAudio(musicTrack);
     musicTrack = undefined;
     const next = new Audio(url);
     next.loop = true;
     next.volume = vol;
     musicTrack = next;
-    void next.play().catch(() => {});
+    void next.play().then(() => {
+      if (gen !== musicGeneration) {
+        disposeHtmlAudio(next);
+        return;
+      }
+    }).catch(() => {});
   }
 
   function stopMusic(): void {
-    if (musicTrack) {
-      try {
-        musicTrack.pause();
-        musicTrack.currentTime = 0;
-      } catch {
-        // ignore
-      }
-      musicTrack = undefined;
-    }
+    musicGeneration += 1;
+    disposeHtmlAudio(musicTrack);
+    musicTrack = undefined;
     stopLowHealthMusic();
   }
 
+  /** Low-HP tension BGM is disabled; kept as no-op for call-site compatibility. */
   function startLowHealthMusic(): void {
-    if (lowHealthMusicTrack || !audioUnlocked) return;
-    const musicVol = getState().musicVolume ?? 0.45;
-    const vol = Math.max(0, Math.min(1, musicVol));
-    const tryLoad = (url: string, onError: () => void) => {
-      const audio = new Audio(url);
-      audio.loop = true;
-      audio.volume = vol;
-      const tryPlay = () => {
-        if (lowHealthMusicTrack !== audio) return;
-        void audio.play().catch(() => {});
-      };
-      audio.addEventListener("canplaythrough", tryPlay, { once: true });
-      audio.addEventListener("error", onError, { once: true });
-      lowHealthMusicTrack = audio;
-      tryPlay();
-    };
-    tryLoad(LOW_HEALTH_TRACK_OGG, () => {
-      if (lowHealthMusicTrack === undefined) return;
-      lowHealthMusicTrack = undefined;
-      tryLoad(LOW_HEALTH_TRACK_MP3, () => {
-        if (lowHealthMusicTrack === undefined) return;
-        lowHealthMusicTrack = undefined;
-        tryLoad(LOW_HEALTH_FALLBACK, () => {
-          lowHealthMusicTrack = undefined;
-        });
-      });
-    });
+    stopLowHealthMusic();
   }
 
   function stopLowHealthMusic(): void {
-    if (lowHealthMusicTrack) {
-      try {
-        lowHealthMusicTrack.pause();
-        lowHealthMusicTrack.currentTime = 0;
-      } catch {
-        // ignore
-      }
-      lowHealthMusicTrack = undefined;
-    }
+    disposeHtmlAudio(lowHealthMusicTrack);
+    lowHealthMusicTrack = undefined;
   }
 
   function updateVolumes(state: AudioManagerState): void {
     const base = Math.max(0, Math.min(1, state.musicVolume ?? 0.45));
-    const factor = state.lowHealthActive ? 0.25 : 1;
     const grade = getCurrentSectorLevel();
-    if (musicTrack) musicTrack.volume = getNormalizedMusicVolume(base * factor, grade);
-    if (lowHealthMusicTrack) lowHealthMusicTrack.volume = base;
+    if (musicTrack) musicTrack.volume = getNormalizedMusicVolume(base, grade);
   }
 
   function playLaserSound(): void {

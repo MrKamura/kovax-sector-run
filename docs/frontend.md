@@ -29,6 +29,8 @@ Styles: `src/page.module.css`. UI constants: `src/constants.ts`.
 `src/store/gameStore.ts` — vanilla store facade (`createStore`) + React `useGameStore` selector (Object.is):
 
 - Auth: delegates to `src/store/slices/authSlice.ts` (`loadSession`, `login`, `logout`, `register`, `setNickname`)
+- Player: delegates to `src/store/slices/playerSlice.ts` (`loadPlayer`, `applyPlayerUpdate`, mutation/skill REST, death/respawn, `triggerSkillSlot`)
+- UI: delegates to `src/store/slices/uiSlice.ts` (quests, sector info, exit countdown, kill flash, vengeance, hunted, keeper appearance)
 - `user`, `player`
 - Skills / mutations / cooldowns
 - Death, vengeance, hunted
@@ -45,21 +47,24 @@ Styles: `src/page.module.css`. UI constants: `src/constants.ts`.
 
 REST calls go to `/api/*` (served by the game process, `server/rest/`).
 
-## Phaser
+## Phaser + Arena3D
 
 | File | Role |
 |------|------|
-| `src/components/SpaceArena.tsx` | Mounts Phaser.Game; pause on menu/tutorial |
-| `src/components/PhaserArena.tsx` | Scene, input, shooting, sync |
+| `src/components/SpaceArena.tsx` | Mounts Phaser.Game (+ optional `Arena3DView`); pause on menu/tutorial |
+| `src/components/Arena3D/` | Three.js arena view (always on). Phaser canvas is invisible sim/input only. Details: [graphics-3d.md](./graphics-3d.md) |
+| `src/components/PhaserArena.tsx` | Scene, input, shooting, sync (sim backend when 3D on) |
 | `PhaserArena/socketSchemas.ts` | Zod for inbound messages |
 | `PhaserArena/socketHandlers.ts` | Presence/world helpers (modular handlers) |
-| `PhaserArena/socketDispatch.ts` | Central socket dispatch with single parse point and narrow `SocketDispatchContext` interface (ALL handlers: `presence`, `world`, `self`, `death`, `player_update`, `quest_progress`, `teleport_complete`, `exit_ready`, `sector_kill_flash`, `player_shot_result`) |
+| `PhaserArena/socketDispatch.ts` | Central socket dispatch with single parse point and narrow `SocketDispatchContext` (requires `setInvulnerableUntil` — do not assign `invulnerableUntil` on the context object; presence must not overwrite local spawn immunity) |
 | `PhaserArena/remotePlayers.ts` | Other players |
 | `PhaserArena/constants.ts` | Client spawn-immunity sentinel |
 | `PhaserArena/inputMovement.ts` | Input and movement handling (extracted from PhaserArena.tsx update()); now handles safe-zone state and death/respawn logic |
-| `PhaserArena/localCombatFire.ts` | Local combat fire mechanics (extracted from PhaserArena.tsx update()); handles regular shots and continuous laser beam |
-| `PhaserArena/skillEffectsTick.ts` | Skill effects tick handling (extracted from PhaserArena.tsx update()); manages buff timers, visual effects, and skill hotkey activation |
-| `PhaserArena/hudWorldTick.ts` | HUD world tick handling (extracted from PhaserArena.tsx update()); manages countdown timers (exit, safe-zone, black-hole) and low-health visual effects |
+| `PhaserArena/localCombatFire.ts` | Local combat: tap Venom whip lash + continuous tentacles (`continuous_laser`); publishes Arena3D `whips` |
+| `PhaserArena/skillEffectsTick.ts` | Skill effects tick handling (extracted from PhaserArena.tsx update()); manages buff timers, visual effects, and skill hotkey activation. Also called from the chat/exit early-return block to avoid HUD duplication. |
+| `PhaserArena/hudWorldTick.ts` | HUD world tick: exit/safe-zone/BH countdowns + low-HP vignette/shake/heartbeat (no tension BGM) |
+| `PhaserArena/audio.ts` | Sector-grade BGM + SFX; single active main track (dispose on switch); low-HP tension track disabled |
+| `PhaserArena/monsterDefs.ts` | Enemy HUD names (from `enemyRoster.ts`; procedural space meshes in Arena3D) |
 | `PhaserArena/remoteInterpolate.ts` | Re-exports `interpolateRemotePlayers` from `remotePlayers.ts` + `updateEnemyDepthAndHealth` helper for the update() loop |
 
 Global WS for UI buttons: unified module `src/lib/globalSocket.ts` exports `getGlobalSocket`, `setGlobalSocket`, `getCurrentSocket`, `isSocketAvailable`, `sendSocketMessage`. All UI components now import directly from this module instead of from QuestButton.

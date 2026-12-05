@@ -17,11 +17,16 @@
 | **WS2** socketDispatch | **done** | `socketDispatch(payload, this)` one-liner; single Zod parse |
 | **WS3** QuestButton SRP | **done** | `questAvailability` + `questActions` |
 | **WS4A** auth slice | **done** | `store/slices/authSlice.ts` + facade |
-| **WS4B/C** player / quests-ui | **next after smoke** | только после стабильного WS5 smoke |
-| **WS5** `update()` systems | **~90%** | inputMovement / localCombatFire / skillEffectsTick / hudWorldTick / remoteInterpolate; `update()` ещё оркестратор + chat early-return UI |
-| **WS6** Db/Quest ISP | **later** | после WS5 polish |
+| **WS4B** player slice | **done** | `store/slices/playerSlice.ts`; facade unchanged |
+| **WS4C** quests-ui slice | **done** | `store/slices/uiSlice.ts`; facade unchanged |
+| **WS5** `update()` systems | **~95%** | inputMovement / localCombatFire / skillEffectsTick / hudWorldTick / remoteInterpolate; chat early-return HUD dedup done |
+| **WS6A** narrow handler ports | **done** | `Pick<HandlerServices,…>` per handler; types-only, no runtime change |
+| **WS6B** combat split | **done** | `combat-pve.handler.ts` + `combat-pvp.handler.ts`; `CombatHandler` = thin facade |
+| **WS6C** QuestService split | **done** | `QuestAvailabilityService` / `QuestProgressService` / `QuestResetService`; `QuestService` = thin facade |
+| **WS6D** repository split | **done** | `PlayerRepository` + `QuestRepository`; `DbService` = thin facade |
+| **WS6** Db/Quest ISP | **done** | A/B/C/D all complete |
 
-**Главный следующий ход:** smoke WS5 → **WS4B** (player slice) или polish chat-focus early-return в Phaser.
+**Главный следующий ход:** stop or new workstream.
 
 ---
 

@@ -1,6 +1,6 @@
 import type { GameSocket } from "../types";
 import type { ResolvedUser } from "../db.service";
-import { HandlerServices } from "./types";
+import { SocialHandlerPorts } from "./types";
 import { EXIT_GRACE_MS } from "../../config/constants";
 
 /**
@@ -8,16 +8,16 @@ import { EXIT_GRACE_MS } from "../../config/constants";
  * Handles chat_message, chat_history_request, tournament_leaderboard, and request_exit message types
  */
 export class SocialHandler {
-  private readonly services: HandlerServices;
+  private readonly services: SocialHandlerPorts;
 
-  constructor(services: HandlerServices) {
+  constructor(services: SocialHandlerPorts) {
     this.services = services;
   }
 
   private async handleChatMessage(
     user: ResolvedUser,
     message: Record<string, unknown>,
-    services: HandlerServices
+    services: SocialHandlerPorts
   ): Promise<void> {
     const text = String(message.text ?? "").trim();
     if (!text) return;
@@ -70,7 +70,7 @@ export class SocialHandler {
     user: ResolvedUser,
     message: Record<string, unknown>,
     socket: GameSocket,
-    services: HandlerServices
+    services: SocialHandlerPorts
   ): Promise<void> {
     const scope = message.scope === "private" ? "private" : message.scope === "global" ? "global" : "sector";
     if (scope === "private") {
@@ -134,7 +134,7 @@ export class SocialHandler {
     _user: ResolvedUser,
     message: Record<string, unknown>,
     socket: GameSocket,
-    services: HandlerServices
+    services: SocialHandlerPorts
   ): Promise<void> {
     const tournament = services.tournament;
     if (!tournament) return;
@@ -171,7 +171,7 @@ export class SocialHandler {
   private handleRequestExit(
     user: ResolvedUser,
     socket: GameSocket,
-    services: HandlerServices
+    services: SocialHandlerPorts
   ): void {
     const entry = services.presence.getEntry(user.id);
     if (entry) {
@@ -199,7 +199,7 @@ export class SocialHandler {
     user: ResolvedUser,
     message: Record<string, unknown>,
     socket: GameSocket,
-    services: HandlerServices
+    services: SocialHandlerPorts
   ): void {
     if (message.type === "chat_message") {
       void this.handleChatMessage(user, message, services);

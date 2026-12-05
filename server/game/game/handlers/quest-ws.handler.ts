@@ -1,8 +1,8 @@
 import type { ResolvedUser } from "../db.service";
-import { HandlerServices } from "./types";
+import { QuestWsHandlerPorts } from "./types";
 
 export class QuestWsHandler {
-  constructor(private readonly services: HandlerServices) {}
+  constructor(private readonly services: QuestWsHandlerPorts) {}
 
   public async handleStartQuest(
     user: ResolvedUser,

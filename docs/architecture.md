@@ -3,7 +3,7 @@
 ## Layers
 
 ```
-Browser (React UI + Phaser)
+Browser (React UI + Phaser sim + optional Three.js Arena3D)
     │  REST /api/*  (cookie session)
     │  WS /ws       (same-origin cookie)
     ▼
@@ -14,6 +14,8 @@ server/bootstrap.ts
             ▼
         PostgreSQL (pg Pool / raw SQL)
 ```
+
+Arena visuals: **Three.js Arena3D only**. Phaser is an invisible sim/input backend (no 2D sprites). See [graphics-3d.md](./graphics-3d.md).
 
 One Node process: HTTP (REST + client UI) + upgrade `/ws` → game WebSocket.
 

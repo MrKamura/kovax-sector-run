@@ -1,17 +1,25 @@
+import {
+  ENEMY_DISPLAY_NAMES,
+  ENEMY_TEXTURE_KEYS,
+  type EnemyTextureKey,
+} from "../../../server/game/shared/enemyRoster";
+
+/**
+ * Enemy roster — display names for Phaser labels / Arena3D HUD.
+ * Texture keys match server `enemyRoster` / enemy spawn; 3D meshes map via `monsterUrlForTextureKey`.
+ */
 export const MONSTER_DEFS: Record<
   string,
   { name: string; animKey?: string }
 > = {
-  enemy_blue_1: { name: "Союз-5" },
-  enemy_red_2: { name: "Вояджер" },
-  enemy_green_3: { name: "Аполлон-11" },
-  enemy_black_4: { name: "Шэньчжоу-7" },
-  enemy_alt_blue: { name: "Ариан-5" },
-  enemy_alt_red: { name: "Хаябуса-2" },
-  enemy_alt_green: { name: "Чандраян-3" },
-  enemy_alt_black: { name: "Кассини" },
-  mob_keeper19: { name: "Shardling", animKey: "mob_keeper19_idle" },
-  mob_keeper20: { name: "Nullseer", animKey: "mob_keeper20_idle" },
+  ...Object.fromEntries(
+    ENEMY_TEXTURE_KEYS.map((key: EnemyTextureKey) => [
+      key,
+      { name: ENEMY_DISPLAY_NAMES[key] },
+    ])
+  ),
+  mob_keeper19: { name: "Осколок", animKey: "mob_keeper19_idle" },
+  mob_keeper20: { name: "Нульзор", animKey: "mob_keeper20_idle" },
 };
 
 export const PLAYER_MONSTER_CHOICES: Record<

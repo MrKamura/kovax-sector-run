@@ -6,7 +6,8 @@ Before exploring code, open **`docs/`**. Do not walk the whole repo if these fil
 |-----|----------------|
 | [docs/architecture.md](docs/architecture.md) | Start of any task, boot, deploy |
 | [docs/server.md](docs/server.md) | WS, game services, balance |
-| [docs/frontend.md](docs/frontend.md) | UI, Zustand, Phaser |
+| [docs/frontend.md](docs/frontend.md) | UI, Zustand, Phaser / Arena3D |
+| [docs/graphics-3d.md](docs/graphics-3d.md) | Three.js hybrid arena (flag, coords, phases) |
 | [docs/database.md](docs/database.md) | Sequelize, migrations |
 | [docs/conventions.md](docs/conventions.md) | Before commits / risky changes |
 | [docs/keeper-evolution.md](docs/keeper-evolution.md) | Keeper visual evolution roadmap + appearance contract |
@@ -35,6 +36,7 @@ Before exploring code, open **`docs/`**. Do not walk the whole repo if these fil
 | Connect / spawn | `server/game/game/game.gateway.ts` |
 | Balance / tick | `server/game/config/constants.ts`, `world-tick.service.ts` |
 | Client socket | `src/components/PhaserArena.tsx`, `PhaserArena/socketSchemas.ts` |
+| Arena view | `src/components/Arena3D/` (always on; Phaser is invisible sim) |
 | UI state | `src/store/gameStore.ts` |
 | REST API | `server/rest/` (served by the game process) |
 | Screen orchestration | `src/App.tsx` |

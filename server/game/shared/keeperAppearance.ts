@@ -47,7 +47,23 @@ export type KeeperAppearance = {
   glow: number;
   archetype: KeeperArchetype;
   accents: KeeperAccent[];
+  /**
+   * Stable per-player visual DNA (uint32). Same user always gets the same
+   * head/tail/eye bias; cosmetics only.
+   */
+  dnaSeed: number;
 };
+
+/** FNV-1a → unsigned 32-bit seed so each account has a unique life-form. */
+export function dnaSeedFromUserId(userId: number | string | null | undefined): number {
+  const s = String(userId ?? "0");
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
 
 export const EMPTY_PLAYSTYLE_COUNTERS = {
   healUses: 0,
@@ -186,7 +202,8 @@ export function normalizePlaystyle(raw: unknown): KeeperPlaystyle {
 export function computeKeeperAppearance(
   level: number,
   skillLevels: Record<string, number> = {},
-  playstyle: KeeperPlaystyle = {}
+  playstyle: KeeperPlaystyle = {},
+  userId?: number | string | null
 ): KeeperAppearance {
   const sizeTier = sizeTierFromLevel(level);
   const levels = skillLevels ?? {};
@@ -215,6 +232,7 @@ export function computeKeeperAppearance(
     glow,
     archetype,
     accents,
+    dnaSeed: dnaSeedFromUserId(userId),
   };
 }
 
@@ -231,7 +249,8 @@ export function appearanceEquals(
     a.tint === b.tint &&
     a.glow === b.glow &&
     a.archetype === b.archetype &&
-    a.accents.join(",") === b.accents.join(",")
+    a.accents.join(",") === b.accents.join(",") &&
+    (a.dnaSeed ?? 0) === (b.dnaSeed ?? 0)
   );
 }
 

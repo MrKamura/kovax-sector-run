@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { WORLD_ENEMY_TEXTURE_KEYS } from "../../../server/game/shared/enemyRoster";
 
 // ─── Presence (other players list) ───────────────────────────────────────────
 export const presenceEntrySchema = z.object({
@@ -91,18 +92,12 @@ export const asteroidSchema = z.object({
 });
 export type AsteroidSchema = z.infer<typeof asteroidSchema>;
 
-const enemyTextureSchema = z.enum([
-  "mob_keeper19",
-  "mob_keeper20",
-  "enemy_blue_1",
-  "enemy_red_2",
-  "enemy_green_3",
-  "enemy_black_4",
-  "enemy_alt_blue",
-  "enemy_alt_red",
-  "enemy_alt_green",
-  "enemy_alt_black",
-]);
+const enemyTextureSchema = z.enum(
+  WORLD_ENEMY_TEXTURE_KEYS as unknown as [
+    (typeof WORLD_ENEMY_TEXTURE_KEYS)[number],
+    ...(typeof WORLD_ENEMY_TEXTURE_KEYS)[number][],
+  ]
+);
 
 export const enemySchema = z.object({
   id: z.number(),

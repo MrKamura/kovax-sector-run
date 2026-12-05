@@ -17,11 +17,59 @@ When shipping a release: bump `package.json` `version`, add a section here, upda
 
 ### Changed
 
+- **WS6A**: narrow handler service ports — each handler (`SkillsHandler`, `TravelHandler`, `SocialHandler`, `QuestWsHandler`, `WorldInteractHandler`, `CombatHandler`, `LifecycleHandler`) now declares a `Pick<HandlerServices, …>` type in `handlers/types.ts` instead of the full kitchen-sink `HandlerServices`. Types-only change; no runtime wiring, SQL, or method body changes. `startSpawnImmunityIfNeeded` utility also narrowed to `{ presence, broadcast }`.
+- **WS6B**: split `combat.handler.ts` into `combat-pve.handler.ts` (enemy_hit) and `combat-pvp.handler.ts` (player_hit). `CombatHandler` is now a thin facade delegating to both. Mechanical move — no logic, formula, or protocol changes.
+- **WS6C**: split `QuestService` into `QuestAvailabilityService` (getQuestInfo/isQuestAvailable), `QuestProgressService` (createQuest/incrementKills/completeQuest/cancelQuest/etc.), and `QuestResetService` (resetExpiredQuests). `QuestService` is now a thin facade. Shared types and mappers extracted to `quest-types.ts` / `quest-mappers.ts`. Mechanical move — no SQL, formula, or protocol changes.
+- **WS6D**: split `DbService` into `PlayerRepository` (players table SQL) and `QuestRepository` (daily_quests + user_quest_completions SQL). `DbService` is now a thin facade that constructs both repositories and delegates player/quest methods. Same SQL, same columns, no schema change.
+
+### Added
+
+- Arena3D keeper attacks: Venom-style multi-tentacle whips (`FrameWhip` + thin continuous membrane tubes that coil around nearby foes and asteroids) — tap stretch→hit→retract; `continuous_laser` holds living tentacles (same hit cadence / server protocol)
+- Enemies are procedural space hostiles (jelly/spore/EVA suit/saucer/fighter/drone/crystal/ray) — no arms/legs fantasy bipeds; Quaternius GLBs retired from live path
+- Enemy roster expanded (`enemyRoster.ts` + per-grade spawn pools) with space-themed HUD names
+- Arena3D HUD: FPS label also shows live triangle count (`renderer.info.render.triangles`)
+- Arena3D hybrid (Three.js top-down): `src/components/Arena3D/`, frame bridge from Phaser, enable via `VITE_ARENA_3D=1` or `localStorage kovax_arena_3d`; docs in `docs/graphics-3d.md`
+- `EntityMesh3D`: volumetric entities (procedural hulls + Kenney Space Kit asteroid GLBs in `public/assets/asteroids/glb/`, CC0)
+- Arena3D asteroids: tevy CC0 two-lobed GLB + procedural cratered rocks (removed Kenney rockTrack “barrel” meteors)
+- Arena3D black holes: procedural accretion mesh (`createBlackHoleMesh.ts`) — horizon, layered disk, photon ring, jets; warp/same palettes + sector tint
+- Arena3D pickups: procedural energy bolts + gold token stars (`createPickupMesh.ts`) instead of flat Kenney power-up sprites / simple octahedron
+- Removed 2D arena view and raster/SVG sprite assets (Kenney, keeper sheets, skill icons). Arena3D is always on; Phaser only simulates with generated blank textures. 3D GLB and audio files stay
+- Arena3D sky: world-locked stars, constellation lines and faint nebulae (cell window); repeating backdrop texture removed so the sky shifts as you move
+- Arena3D keeper faces travel: mesh forward (+Z) offset by −π/2 so the embryo no longer flies sideways relative to movement
+- Arena3D keepers: procedural life-form (`createKeeperMesh.ts`) — embryo (head, eye, wagging tail) grows tentacles/glow by `sizeTier` + accents; `dnaSeed` from `userId` makes each account unique
+- Arena3D safe zone: spherical bubble mesh (`createSafeZoneMesh.ts`)
+- Arena3D keepers: procedural Wächter (`createKeeperMesh.ts`) grades via `KeeperAppearance` (sizeTier detail, tint/glow, 3D accents); replaces ship-hull placeholder
+- Arena3D enemies: Quaternius Ultimate Monsters GLB pack (`public/assets/mobs/glb/`, CC0) mapped by texture key; procedural `createEnemyMesh` fallback — no more ship-hull mobs
+- `ArenaSimWorld` / `physics2d` scaffold for retiring Arcade from the live client
+
+### Changed
+
+- Local keeper fire no longer spawns laser bolts in Arena3D — combat FX are whip ribbons; body tentacles lean via `attackLean` on the frame
+- Arena3D safe zone: simple sphere bubble (volume + soft shell) instead of rings/beacons/dome clutter
+- Asteroid Arcade hitbox: apply circle **after** `refreshBody` (was reset to full blank pad); fraction 0.09→0.05 so you can hug 3D rocks
+- Arena3D asteroid hitbox tighter again (0.17→0.09 of sprite size) so collision matches smaller 3D rocks
+- Arena3D view streaming: only camera AABB enters the frame (`viewBounds`); local floor/stars pad follows cam; off-screen mobs/rocks/BH skipped
+- Asteroids: `ASTEROID_COUNT` 52→16 (~64/sector); restore Lambert + detail-3 + slow tumble; sector trims excess on populate
+- Arena3D: asteroid jitter fixed (keep pool ids on cull); DPR=1, bake skinned mobs, skip Phaser enemy HUD when 3D on
+- Arena3D perf (prior): fewer lights, Lambert mats, HUD dirty DOM, leaner starfield/BH/safe-zone, Phaser `clearBeforeRender: false` when 3D on
+- Arena3D enemy HUD: name + level labels and HP bars in the HTML overlay (`buildArenaFrame`); monster roster renamed to creature names (Зероид, Инферний, …) in `monsterDefs.ts`
+- Arena3D view uses lit 3D meshes instead of flat billboards
+- Arena3D black holes no longer use flat star sprites / simple torus; frame bridge maps hole type + targetColor into 3D style
+- Arena3D: chat + player panel z-index above Three canvas; HTML overlay restores names, HP bars, sector/FPS/buff labels muted with Phaser camera
+- Arena3D floor padded beyond play bounds + softer tilt/cam clamp so the map no longer falls off-screen
+- Arena3D plane rotation `+π/2` so play bounds align with Phaser Y (was mirrored; map looked “out of bounds”)
+- `SpaceArena.tsx`: when Arena3D is on, Phaser runs Canvas (sim/input only) under a Three WebGL view
 - Agent prompts: status board marks WS1f + WS5 systems done; next is WS4B/DS-4c after smoke
 - PhaserArena `update()` systems: `inputMovement`, `localCombatFire`, `skillEffectsTick`, `hudWorldTick`, `remoteInterpolate`; MessageHandler is pure router via `lifecycle` + `world-interact` handlers
 
 ### Fixed
 
+- Sector BGM no longer overlaps on grade change (dispose + generation guard on `HTMLAudioElement.play`)
+- Low-HP tension music disabled (main sector track stays at full volume; vignette/heartbeat remain)
+- Arena3D map bounds follow sector size (`mapWidth`/`mapHeight` in frame); play outline + cam clamp were stuck at 2200×1600 while physics used 4400×3200 (could walk past the right/bottom visual edge)
+- Arena3D enemies invisible: Quaternius skinned GLBs now clone via `SkeletonUtils`; procedural placeholder until GLB ready; min enemy scale raised
+- Arena3D asteroid hitboxes tightened (0.35→0.17 of sprite size) so collision matches smaller 3D rocks instead of padded 2D PNG bounds
+- Spawn immunity stuck forever after socketDispatch extract: `self` now applies via `setInvulnerableUntil`; presence no longer overwrites local invuln; client starts the post-spawn 5s countdown on first `update` publish
 - Refactor follow-up (WS5): `deathNotified` now set (no `player_dead` spam); dead players no longer keep shooting; safe-zone player alpha restored; low-HP heartbeat/shake setters; spawn-immunity buff label; low-health speed boost constants restored to 0.25/1.12; broken `remoteInterpolate` tween syntax replaced with re-export of `remotePlayers.interpolateRemotePlayers`
 
 ### Fixed
@@ -36,6 +84,9 @@ When shipping a release: bump `package.json` `version`, add a section here, upda
 - `src/store/slices/authSlice.ts` extracted auth methods: `loadSession`, `login`, `logout`, `register`, `setNickname`
 - `PhaserArena/socketDispatch.ts`: consolidated `handleSocketMessage` into single delegate with `SocketDispatchContext` (removed double Zod parse, narrowed context)
 - `PhaserArena.tsx`: `handleSocketMessage` now delegates to `socketDispatch` with narrow context (mechanical extract, no logic change)
+- `PhaserArena.tsx` WS5-polish: early-return `chatFocused || exiting` block now delegates buff/invuln/teleport HUD to `handleSkillEffectsTick()` instead of duplicating inline (keeps stop-velocity, remote-interp, health-bar, name, fps, publishArena3DFrame)
+- **WS4B**: player-related state and methods extracted from `gameStore.ts` into `store/slices/playerSlice.ts` (`loadPlayer`, `applyPlayerUpdate`, mutation/skill REST helpers, death/respawn, `triggerSkillSlot`). Facade `gameStore` + `useGameStore` unchanged; `PlayerState` re-exported from `gameStore`
+- **WS4C**: quest/sector/exit/kill-flash/HUD state extracted from `gameStore.ts` into `store/slices/uiSlice.ts` (`dailyQuest`, `activeQuests`, `currentSectorQuestInfo`, `currentSectorMeta`, `exitCountdown`, `sectorKillFlash`, `vengeance`, `hunted`, etc.). Facade unchanged; `DailyQuest`, `SectorQuestInfo`, `SectorMeta` re-exported from `gameStore`
 
 ### Changed
 
