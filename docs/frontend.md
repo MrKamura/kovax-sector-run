@@ -63,6 +63,13 @@ REST calls go to `/api/*` (served by the game process, `server/rest/`).
 | `PhaserArena/localCombatFire.ts` | Local combat: tap Venom whip lash + continuous tentacles (`continuous_laser`); publishes Arena3D `whips` |
 | `PhaserArena/skillEffectsTick.ts` | Skill effects tick handling (extracted from PhaserArena.tsx update()); manages buff timers, visual effects, and skill hotkey activation. Also called from the chat/exit early-return block to avoid HUD duplication. |
 | `PhaserArena/hudWorldTick.ts` | HUD world tick: exit/safe-zone/BH countdowns + low-HP vignette/shake/heartbeat (no tension BGM) |
+| `PhaserArena/pendingSkillEffects.ts` | Pending server skill effects processing (immunity, healing, fury, teleport, gravity_pit); extracted from update() start |
+| `PhaserArena/playerStateSync.ts` | Player state sync from store (health, level scale, server position); extracted from update() |
+| `PhaserArena/keyboardCapture.ts` | Keyboard capture toggle based on chat input focus; extracted from update() |
+| `PhaserArena/chatExitMinimalUpdate.ts` | Minimal update during chat focus or exit countdown (stop movement, HUD, skill ticks); extracted from update() early return |
+| `PhaserArena/finalSync.ts` | Final sync at end of update() (background tile, depth, healthBar, nameText, FPS, audio volumes); extracted from update() tail |
+| `PhaserArena/safeExitRequest.ts` | Safe exit request handling (send request_exit once when user clicked Exit); extracted from update() |
+| `PhaserArena/deathRecovery.ts` | Death recovery (restore visibility, animation, scale, physics after respawn); extracted from update() |
 | `PhaserArena/audio.ts` | Sector-grade BGM + SFX; single active main track (dispose on switch); low-HP tension track disabled |
 | `PhaserArena/monsterDefs.ts` | Enemy HUD names (from `enemyRoster.ts`; procedural space meshes in Arena3D) |
 | `PhaserArena/remoteInterpolate.ts` | Re-exports `interpolateRemotePlayers` from `remotePlayers.ts` + `updateEnemyDepthAndHealth` helper for the update() loop |
@@ -71,7 +78,7 @@ Global WS for UI buttons: unified module `src/lib/globalSocket.ts` exports `getG
 
 ## UI components (`src/components/`)
 
-PlayerPanel, QuestPanel, QuestButton, ChatPanel, SettingsMenu, TournamentButton, MutationButton, SectorButton (lower-grade travel), Death/LevelUp/Exit/QuestComplete overlays, TutorialOverlay, Splash, IntroStory, Nickname screen. **Removed**: Ship/keeper select UI components (ShipSelectScreen, ShipChoiceCard) — base `keeper19` only.
+PlayerPanel, QuestPanel, QuestButton, ChatPanel, SettingsMenu, TournamentButton, MutationButton, SectorButton (lower-grade travel), Death/LevelUp/Exit/QuestComplete overlays, TutorialOverlay, Splash, IntroStory, Nickname screen. **Removed**: Ship/keeper select UI components (ShipSelectScreen, ShipChoiceCard) — base `keeper19` only. **Cleaned**: `SettingsMenu.tsx.bak` deleted (dead code).
 
 HUD alerts: Quest `!` only when a quest can be started now; Mutation `!` when a skill can be bought/upgraded (affordable) — those skills are highlighted in the panel. WS for HUD: `getCurrentSocket()` from `src/lib/globalSocket.ts` (OPEN only).
 

@@ -31,19 +31,23 @@
 - В конце: список изменённых файлов + что проверить руками (1–3 пункта).
 - Если задача неясна или рискованна — остановись и перечисли вопросы, не угадывай.
 
-### Аудит (контекст, не трогай всё сразу)
+### Аудит (актуально на 2026-12-05)
 
-| Приоритет | Проблема | Пути |
-|-----------|----------|------|
-| P0 | Dual UI / ложные docs о «полной миграции» | `src/config.ts`, `migration.ts`, `main-native.ts`, `docs/MIGRATION.md` |
-| P0 | nativeX битая кодировка + `PlayerPanel.ts` = клон Auth | `src/components/nativeX/*` |
-| P0 | Дубль формул статов REST vs game | `server/rest/playerRepo.ts` vs `server/game/game/utils.ts` |
-| P1 | God file WS | `server/game/game/message-handler.service.ts` (~2.2k) |
-| P1 | God file Phaser | `src/components/PhaserArena.tsx` (~2.7k); частично вынесено в `PhaserArena/` |
-| P1 | Толстый store | `src/store/gameStore.ts` (~800) |
-| P1 | Dual `getGlobalSocket` | `QuestButton.tsx` vs `src/lib/globalSocket.ts` |
-| P1 | Мёртвый ship-select | `ShipSelectScreen*`, `ShipChoiceCard*` |
-| P2 | Дубль CHANGELOG Unreleased; Sequelize leftovers | `CHANGELOG.md`, `server/check-constraints.js`, stale `server/dist/…` |
+| Приоритет | Проблема | Статус | Пути |
+|-----------|----------|--------|------|
+| P0 | Dual UI / ложные docs о «полной миграции» | ✅ закрыто (BATCH 1) | `docs/MIGRATION.md`, `AGENTS.md` |
+| P0 | nativeX битая кодировка + `PlayerPanel.ts` = клон Auth | 🔒 карантин (frozen draft) | `src/components/nativeX/*` |
+| P0 | Дубль формул статов REST vs game | ✅ закрыто (BATCH 2) | `server/rest/playerRepo.ts` → shared/utils |
+| P1 | God file WS | ✅ закрыто (WS1) — MH 132 строки, чистый роутер | `server/game/game/message-handler.service.ts` |
+| P1 | God file Phaser | ✅ закрыто (WS5) — `update()` ~150 строк, 11 модулей извлечены | `src/components/PhaserArena.tsx` + `PhaserArena/` |
+| P1 | Толстый store | ✅ закрыто (WS4) — фасад 116 строк + slices | `src/store/gameStore.ts` |
+| P1 | Dual `getGlobalSocket` | ✅ закрыто (BATCH 3) — единый `src/lib/globalSocket.ts` | `src/lib/globalSocket.ts` |
+| P1 | Мёртвый ship-select | ✅ закрыто; `.bak` удалён, `main-native.ts` = карантин | `src/main-native.ts` |
+| P2 | Sequelize leftovers | 🔒 карантин: `playerRepo.ts` содержит Sequelize-compat wrapper (`PlayerRecord`), методы `get/set/toJSON` используются в routes, `save` внутри файла — удалить нельзя | `server/rest/playerRepo.ts` |
+| P2 | CHANGELOG mojibake | ✅ закрыто — исправлено `вЂ”` → `—` | `CHANGELOG.md` |
+| P3 | Unused deps (`immer`, `zustand`) | ✅ закрыто — удалены из `package.json` | `package.json` |
+| P3 | Stale build artifacts (`server/dist/`) | ✅ закрыто — удалена директория | `server/dist/` |
+| P3 | Broken script (`check-constraints.js`) | ✅ закрыто — удалён (синтаксическая ошибка + hardcoded пароль) | `server/check-constraints.js` |
 
 **Не трогать без явной задачи:** spawn immunity / vengeance / death penalty связки; идемпотентные миграции; `bootstrap.ts` split.
 

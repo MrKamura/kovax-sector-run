@@ -31,7 +31,6 @@ import {
 } from "./PhaserArena/audio";
 import {
   syncWorld as doSyncWorld,
-  syncGravityPitGraphics,
   asteroidCollisionRadius,
   type GravityPitNormalized,
   type WorldSyncScene,
@@ -73,6 +72,13 @@ import {
   handleSkillEffectsTick,
 } from "./PhaserArena/skillEffectsTick";
 import { handleHudWorldTick } from "./PhaserArena/hudWorldTick";
+import { handlePendingSkillEffects } from "./PhaserArena/pendingSkillEffects";
+import { handlePlayerStateSync } from "./PhaserArena/playerStateSync";
+import { handleKeyboardCapture } from "./PhaserArena/keyboardCapture";
+import { handleChatExitMinimalUpdate } from "./PhaserArena/chatExitMinimalUpdate";
+import { handleFinalSync } from "./PhaserArena/finalSync";
+import { handleSafeExitRequest } from "./PhaserArena/safeExitRequest";
+import { handleDeathRecovery } from "./PhaserArena/deathRecovery";
 import {
   buildArenaFrame,
   getArena3DView,
@@ -83,7 +89,6 @@ import {
   resetSharedArenaSim,
   type ArenaFrameSource,
 } from "./Arena3D";
-import { getFuryParams, getGravityPitParams } from "../../server/game/shared/mutation";
 import { computeKeeperAppearance } from "../../server/game/shared/keeperAppearance";
 import {
   applyKeeperAppearanceToSprite,
@@ -1118,7 +1123,7 @@ const createSpaceArenaScene = (
         playTeleportOutEffect: (x, y) => this.playTeleportOutEffect(x, y),
         playTeleportInEffect: (x, y) => this.playTeleportInEffect(x, y),
         isInvulnerable: () => this.isInvulnerable(),
-        invulnerableUntil: this.invulnerableUntil,
+        setInvulnerableUntil: (ms) => { this.invulnerableUntil = ms; },
         applySectorInfo: (sector) => this.applySectorInfo(sector),
         syncWorld: (world) => this.syncWorld(world),
         otherPlayers: this.otherPlayers,
@@ -1550,66 +1555,22 @@ const createSpaceArenaScene = (
 
       // Process pending server skill effects first so they are always sent (even when chat focused or early return).
       const store = gameStore.getState();
-      const pending = store.pendingServerSkillEffect;
-      if (pending && this.socket?.readyState === WebSocket.OPEN) {
-        if (pending.skillId === "immunity_5s") {
-          this.sendWorldAction("skill_immunity", {
-            durationMs: pending.durationMs,
-          });
-          this.invulnerableUntil = Date.now() + pending.durationMs;
-        } else if (pending.skillId === "healing_5s") {
-          this.sendWorldAction("skill_healing", {
-            durationMs: pending.durationMs,
-          });
-        } else if (pending.skillId === "fury_7s") {
-          const furyLevel = Math.max(1, gameStore.getState().player?.mutations?.skillLevels?.fury_7s ?? 1);
-          const furyParams = getFuryParams(furyLevel);
-          this.sendWorldAction("skill_fury", {
-            durationMs: furyParams.durationMs,
-            furyDamageMult: furyParams.damageMult,
-          });
-        } else if (pending.skillId === "teleport_3s") {
-          this.sendWorldAction("skill_teleport", {
-            durationMs: pending.durationMs,
-          });
-        } else if (pending.skillId === "gravity_pit") {
-          const x = Math.round(this.player.x);
-          const y = Math.round(this.player.y);
-          const gpLevel = Math.max(1, gameStore.getState().player?.mutations?.skillLevels?.gravity_pit ?? 1);
-          const gpParams = getGravityPitParams(gpLevel);
-          this.sendWorldAction("skill_gravity_pit", {
-            durationMs: gpParams.durationMs,
-            radius: gpParams.radius,
-            x,
-            y,
-          });
-          const myUserId = gameStore.getState().user?.id ?? null;
-          const optimisticPit = {
-            id: `opt-gp-${Date.now()}`,
-            x,
-            y,
-            radius: gpParams.radius,
-            expiresAt: Date.now() + gpParams.durationMs,
-            ownerUserId: myUserId != null ? String(myUserId) : undefined,
-          };
-          this.lastWorldGravityPits = [
-            ...(this.lastWorldGravityPits || []),
-            optimisticPit,
-          ];
-          syncGravityPitGraphics(this as unknown as WorldSyncScene);
-        }
-        store.setPendingServerSkillEffect(null);
-      }
+      handlePendingSkillEffects({
+        socket: this.socket,
+        sendWorldAction: (action, payload) => this.sendWorldAction(action, payload),
+        player: this.player,
+        invulnerableUntil: this.invulnerableUntil,
+        setInvulnerableUntil: (time) => { this.invulnerableUntil = time; },
+        lastWorldGravityPits: this.lastWorldGravityPits,
+        setLastWorldGravityPits: (pits) => { this.lastWorldGravityPits = pits; },
+      });
 
       // Safe exit: when user clicked Exit, send request_exit once and start countdown.
-      if (store.exitRequested && this.socket?.readyState === WebSocket.OPEN) {
-        try {
-          this.socket.send(JSON.stringify({ type: "request_exit" } as const));
-        } catch {
-          // ignore
-        }
-        store.onExitRequestSent();
-      }
+      handleSafeExitRequest({
+        socket: this.socket,
+        exitRequested: store.exitRequested,
+        onExitRequestSent: () => store.onExitRequestSent(),
+      });
       // Handle HUD world tick (countdowns and low health effects)
       handleHudWorldTick({
         lastExitCountdownTickAt: this.lastExitCountdownTickAt,
@@ -1641,42 +1602,20 @@ const createSpaceArenaScene = (
 
       const chatFocused = this.isChatInputFocused();
       const exiting = typeof store.exitCountdown === "number";
-      if (chatFocused && !this.keyboardCaptureDisabled) {
-        this.input.keyboard?.disableGlobalCapture();
-        if (this.input.keyboard) {
-          this.input.keyboard.enabled = false;
-        }
-        this.keyboardCaptureDisabled = true;
-      }
-      if (!chatFocused && this.keyboardCaptureDisabled) {
-        this.input.keyboard?.enableGlobalCapture();
-        if (this.input.keyboard) {
-          this.input.keyboard.enabled = true;
-        }
-        this.keyboardCaptureDisabled = false;
-      }
+      handleKeyboardCapture({
+        input: this.input,
+        keyboardCaptureDisabled: this.keyboardCaptureDisabled,
+        setKeyboardCaptureDisabled: (value) => { this.keyboardCaptureDisabled = value; },
+        isChatInputFocused: () => this.isChatInputFocused(),
+      });
 
       // During exit countdown: no control, stop movement, minimal update only (player cannot move into mobs and die).
       if (chatFocused || exiting) {
-        this.player.setVelocity(0, 0);
-        this.handleRemoteInterpolationAndEnemies();
-        if (this.healthBar) {
-          this.healthBar.setPosition(this.player.x, this.player.y - 60);
-          syncAuraPosition(this.player);
-          this.healthBar.setDepth(this.player.depth + 3);
-          this.updateHealthBar();
-        }
-        if (this.playerNameText) {
-          const nickname = gameStore.getState().user?.nickname ?? "";
-          this.playerNameText.setText(nickname);
-          this.playerNameText.setPosition(this.player.x, this.player.y - 68);
-          this.playerNameText.setDepth(this.player.depth + 4);
-        }
-        if (this.fpsText) {
-          this.fpsText.setText(`FPS: ${Math.round(this.game.loop.actualFps)}`);
-        }
-
-        handleSkillEffectsTick({
+        handleChatExitMinimalUpdate({
+          player: this.player,
+          healthBar: this.healthBar,
+          playerNameText: this.playerNameText,
+          fpsText: this.fpsText,
           invulnerableUntil: this.invulnerableUntil,
           invulnerableText: this.invulnerableText,
           speedBuffText: this.speedBuffText,
@@ -1684,60 +1623,35 @@ const createSpaceArenaScene = (
           furyBuffText: this.furyBuffText,
           teleportCastText: this.teleportCastText,
           teleportChannelGraphics: this.teleportChannelGraphics,
-          setTeleportChannelGraphics: (g) => {
-            this.teleportChannelGraphics = g;
-          },
+          setTeleportChannelGraphics: (g) => { this.teleportChannelGraphics = g; },
           furyFlameEmitter: this.furyFlameEmitter,
           skillKeys: this.skillKeys,
           isChatInputFocused: () => this.isChatInputFocused(),
           isInvulnerable: () => this.isInvulnerable(),
-          player: this.player,
           add: this.add,
+          handleRemoteInterpolationAndEnemies: () => this.handleRemoteInterpolationAndEnemies(),
+          updateHealthBar: () => this.updateHealthBar(),
+          publishArena3DFrame: () => this.publishArena3DFrame(),
+          game: this.game,
         });
-
-        this.publishArena3DFrame();
         return;
       }
 
-      const playerState = gameStore.getState().player;
-      if (playerState) {
-        this.health = playerState.health ?? this.health;
-        this.maxHealth = playerState.maxHealth ?? this.maxHealth;
-        const level = playerState.level ?? 1;
-        const choice = gameStore.getState().user?.shipChoice;
-        const desiredLevelScale = getLevelScale(level);
-        if (Math.abs(desiredLevelScale - this.appliedLevelScale) > 0.0001) {
-          this.appliedLevelScale = desiredLevelScale;
-          this.player.setScale(getShipScale(choice) * desiredLevelScale);
-          this.playerSpeedMultiplier =
-            getShipSpeedMultiplier(choice) * getLevelSpeedMultiplier(level);
-          this.player.setMaxVelocity(MOVE_SPEED * this.playerSpeedMultiplier);
-          // Keep aiming rotation stable; only adjust skin offset.
-          this.player.setRotation(
-            this.aimRotation + getSkinRotationOffset(choice)
-          );
-          const radius =
-            Math.max(this.player.displayWidth, this.player.displayHeight) *
-            0.35;
-          const body = this.player.body as Phaser.Physics.Arcade.Body | null;
-          if (body) {
-            body.setCircle(radius);
-            body.setOffset(
-              this.player.displayWidth / 2 - radius,
-              this.player.displayHeight / 2 - radius
-            );
-          }
-        }
-        if (!this.appliedServerPosition && playerState.lastPositionAt) {
-          this.player.setPosition(playerState.posX, playerState.posY);
-          this.aimRotation = playerState.rotation ?? this.aimRotation;
-          this.player.setRotation(
-            this.aimRotation +
-              getSkinRotationOffset(gameStore.getState().user?.shipChoice)
-          );
-          this.appliedServerPosition = true;
-        }
-      }
+      handlePlayerStateSync({
+        player: this.player,
+        health: this.health,
+        maxHealth: this.maxHealth,
+        setHealth: (value) => { this.health = value; },
+        setMaxHealth: (value) => { this.maxHealth = value; },
+        appliedLevelScale: this.appliedLevelScale,
+        setAppliedLevelScale: (value) => { this.appliedLevelScale = value; },
+        playerSpeedMultiplier: this.playerSpeedMultiplier,
+        setPlayerSpeedMultiplier: (value) => { this.playerSpeedMultiplier = value; },
+        aimRotation: this.aimRotation,
+        setAimRotation: (value) => { this.aimRotation = value; },
+        appliedServerPosition: this.appliedServerPosition,
+        setAppliedServerPosition: (value) => { this.appliedServerPosition = value; },
+      });
 
       // Handle input and movement (also owns safe-zone store/alpha + death notify)
       const movement = handleInputMovement({
@@ -1791,24 +1705,11 @@ const createSpaceArenaScene = (
         return;
       }
 
-      if (this.deathNotified) {
-        this.deathNotified = false;
-        const player = this.player;
-        if (player && player.scene) {
-          player.setVisible(true);
-          player.play(
-            getShipIdleAnim(gameStore.getState().user?.shipChoice),
-            true
-          );
-          player.setScale(
-            getShipScale(gameStore.getState().user?.shipChoice)
-          );
-          const body = player.body as Phaser.Physics.Arcade.Body | null;
-          if (body) {
-            body.enable = true;
-          }
-        }
-      }
+      handleDeathRecovery({
+        player: this.player,
+        deathNotified: this.deathNotified,
+        setDeathNotified: (value) => { this.deathNotified = value; },
+      });
 
       // Handle skill effects tick
       handleSkillEffectsTick({
@@ -1878,34 +1779,20 @@ const createSpaceArenaScene = (
         },
       });
 
-      if (this.background && !this.arena3dEnabled) {
-        const body = this.player.body as Phaser.Physics.Arcade.Body;
-        this.background.tilePositionX += body.velocity.x * 0.01;
-        this.background.tilePositionY += body.velocity.y * 0.01;
-      }
-
       this.handleRemoteInterpolationAndEnemies();
 
-      this.player.setDepth(this.player.y);
-      if (this.healthBar && !this.arena3dEnabled) {
-        this.healthBar.setPosition(this.player.x, this.player.y - 60);
-        this.healthBar.setDepth(this.player.depth + 3);
-        this.updateHealthBar();
-      }
-      if (this.player) syncAuraPosition(this.player);
-      if (this.playerNameText && !this.arena3dEnabled) {
-        const nickname = gameStore.getState().user?.nickname ?? "";
-        const level = gameStore.getState().player?.level ?? 1;
-        this.playerNameText.setText(this.formatPilotName(nickname, level));
-        this.playerNameText.setPosition(this.player.x, this.player.y - 68);
-        this.playerNameText.setDepth(this.player.depth + 4);
-      }
-      if (this.fpsText && !this.arena3dEnabled) {
-        this.fpsText.setText(`FPS: ${Math.round(this.game.loop.actualFps)}`);
-      }
-
-      this.audioManager.updateVolumes(gameStore.getState());
-      this.publishArena3DFrame();
+      handleFinalSync({
+        player: this.player,
+        background: this.background,
+        healthBar: this.healthBar,
+        playerNameText: this.playerNameText,
+        fpsText: this.fpsText,
+        arena3dEnabled: this.arena3dEnabled,
+        formatPilotName: (nickname, level) => this.formatPilotName(nickname, level),
+        audioManager: this.audioManager,
+        publishArena3DFrame: () => this.publishArena3DFrame(),
+        game: this.game,
+      });
     }
 
 

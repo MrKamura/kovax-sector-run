@@ -4,9 +4,9 @@ All notable changes to **Kovax: Sector Run** are documented here.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/). Versioning follows [SemVer](https://semver.org/):
 
-- **MAJOR** вЂ” breaking changes (API, WS protocol, save schema)
-- **MINOR** вЂ” new features, backward-compatible
-- **PATCH** вЂ” bug fixes, docs, small tweaks
+- **MAJOR** — breaking changes (API, WS protocol, save schema)
+- **MINOR** — new features, backward-compatible
+- **PATCH** — bug fixes, docs, small tweaks
 
 When shipping a release: bump `package.json` `version`, add a section here, update `docs/` if behavior/architecture changed.
 
@@ -21,6 +21,13 @@ When shipping a release: bump `package.json` `version`, add a section here, upda
 - **WS6B**: split `combat.handler.ts` into `combat-pve.handler.ts` (enemy_hit) and `combat-pvp.handler.ts` (player_hit). `CombatHandler` is now a thin facade delegating to both. Mechanical move — no logic, formula, or protocol changes.
 - **WS6C**: split `QuestService` into `QuestAvailabilityService` (getQuestInfo/isQuestAvailable), `QuestProgressService` (createQuest/incrementKills/completeQuest/cancelQuest/etc.), and `QuestResetService` (resetExpiredQuests). `QuestService` is now a thin facade. Shared types and mappers extracted to `quest-types.ts` / `quest-mappers.ts`. Mechanical move — no SQL, formula, or protocol changes.
 - **WS6D**: split `DbService` into `PlayerRepository` (players table SQL) and `QuestRepository` (daily_quests + user_quest_completions SQL). `DbService` is now a thin facade that constructs both repositories and delegates player/quest methods. Same SQL, same columns, no schema change.
+- **Docs**: audit refactor status boards against code; marked DS-1e/1f/1g, DS-4c, DS-5a–5e as done in `refactor-devstral-small.md`; updated stale audit table in `refactor-qwen.md`; fixed mojibake in CHANGELOG header.
+- **WS5-остаток**: extracted seven inline blocks from `PhaserArena.update()` into dedicated modules: `pendingSkillEffects.ts` (server skill effect processing), `playerStateSync.ts` (health/level scale/server position sync), `keyboardCapture.ts` (chat focus keyboard toggle), `chatExitMinimalUpdate.ts` (minimal update during chat/exit), `finalSync.ts` (background/depth/HUD/audio sync), `safeExitRequest.ts` (request_exit handling), `deathRecovery.ts` (respawn visibility/animation/physics restore). `update()` is now a thin orchestrator delegating to extracted systems. Mechanical move — no logic, formula, or protocol changes.
+- **Cleanup**: deleted dead file `src/components/SettingsMenu.tsx.bak`; removed duplicate `## [Unreleased]` section from CHANGELOG (stale nativeX migration notes). Note: `server/rest/playerRepo.ts` restored — it was still imported by REST routes.
+- **Docs**: updated SOLID status board (WS5 → done, SOLID score ~4.0–4.2/5); updated qwen audit table (P1 Phaser, P2 Sequelize/mojibake → closed).
+- **Cleanup P3**: removed unused deps (`immer`, `zustand`) from `package.json`; deleted stale `server/dist/` build artifacts; deleted broken `server/check-constraints.js` (syntax error + hardcoded password).
+- **Fix**: removed duplicate `side` key in `createBlackHoleMesh.ts` (vite build error).
+- **P2 Sequelize wrapper**: проверен `server/rest/playerRepo.ts` — методы `get/set/toJSON` в `PlayerRecord` используются в REST routes (`player.routes.ts`, `skill.routes.ts`), удалить нельзя. Файл остаётся в текущем виде.
 
 ### Added
 
@@ -289,39 +296,5 @@ Next.js removed. The client is a Vite + React SPA hosted by the game process.
 - `src/app/layout.tsx` (Next root layout + unused `next/font` Geist fonts), `next.config.ts`, `next-env.d.ts`
 - `public/{file,globe,vercel,window}.svg` (unreferenced boilerplate)
 
----
 
-## [Unreleased]
-
-### Fixed
-
-- PlayerPanel nativeX component (temporarily disabled due to encoding issues)
-
-### Added
-
-- NativeX UI library: base `Component` class, `Button`, `Input`, `Card`, `AuthScreen`
-- `src/native/` core modules: `ScreenManager`, `EventEmitter`
-- `nativeX.config.ts` for global configuration
-- Example `src/native/main.ts` with login/register flow
-- Documentation in `src/components/nativeX/README.md`
-
-### Changed
-
-- Extracted Phaser input/movement logic from `PhaserArena.tsx` update() into `PhaserArena/inputMovement.ts`
-- Partial migration from React to native JS started
-- React components in `src/components/` remain alongside nativeX versions
-- `nativeX/` prefix for CSS classes (configurable via `cssPrefix`)
-- MessageHandlerService refactored: moved `handleUpdate` and `handleTutorialComplete` to `LifecycleHandler`, and `handlePickupCollect`/`handleAsteroidDestroy` to new `WorldInteractHandler`
-
-### Planned
-
-- More UI components: `PlayerPanel`, `QuestPanel`, `ChatPanel`
-- Phaser game UI integration
-- Full migration path documentation
-
-### Known / infra notes
-
-- React and nativeX components can coexist during migration
-- `nativeX` prefix configurable in `nativeX.config.ts`
-- Event system uses `EventEmitter` class for component communication
 

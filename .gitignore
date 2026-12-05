@@ -17,6 +17,9 @@
 /client-dist/
 /out/
 
+# server transpile output (do not commit)
+/server/dist/
+
 # production
 /build
 

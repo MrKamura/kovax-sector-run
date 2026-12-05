@@ -6,8 +6,10 @@
 
 ## Status board (аудит)
 
-Оценка SOLID сейчас **~3.4–3.6/5** (было ~2.3).  
+Оценка SOLID сейчас **~4.0–4.2/5** (было ~2.3 → ~3.4–3.6 → ~4.0–4.2).  
 Урок: сплит `gameStore` / stub `socketDispatch` уже ломали игру → только **механический extract + facade**.
+
+**WS5 завершён**: `PhaserArena.update()` разбит на 11 модулей — больше не монолит.
 
 | WS | Статус | Заметки |
 |----|--------|---------|
@@ -19,7 +21,7 @@
 | **WS4A** auth slice | **done** | `store/slices/authSlice.ts` + facade |
 | **WS4B** player slice | **done** | `store/slices/playerSlice.ts`; facade unchanged |
 | **WS4C** quests-ui slice | **done** | `store/slices/uiSlice.ts`; facade unchanged |
-| **WS5** `update()` systems | **~95%** | inputMovement / localCombatFire / skillEffectsTick / hudWorldTick / remoteInterpolate; chat early-return HUD dedup done |
+| **WS5** `update()` systems | **done** | 11 modules extracted: inputMovement / localCombatFire / skillEffectsTick / hudWorldTick / remoteInterpolate / pendingSkillEffects / playerStateSync / keyboardCapture / chatExitMinimalUpdate / finalSync / safeExitRequest / deathRecovery |
 | **WS6A** narrow handler ports | **done** | `Pick<HandlerServices,…>` per handler; types-only, no runtime change |
 | **WS6B** combat split | **done** | `combat-pve.handler.ts` + `combat-pvp.handler.ts`; `CombatHandler` = thin facade |
 | **WS6C** QuestService split | **done** | `QuestAvailabilityService` / `QuestProgressService` / `QuestResetService`; `QuestService` = thin facade |

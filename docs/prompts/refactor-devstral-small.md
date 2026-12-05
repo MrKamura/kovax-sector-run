@@ -19,10 +19,10 @@
 | DS-2a…2d | **done** | checklist + socketDispatch; scene one-liner |
 | DS-3a…3b | **done** | questAvailability + questActions |
 | DS-4a…4b | **done** | gamestore-api.md + authSlice |
-| DS-4c | **next after smoke** | player slice — only after user confirm |
+| DS-4c | **done** | player slice extracted (`slices/playerSlice.ts`) |
 | DS-5a…5e | **done** | update systems extracted (follow-up fixes applied)
 
-**Старт сейчас:** smoke + user confirm → `DS-4c` (или stop).
+**Старт сейчас:** все DS-задачи завершены. Остаточный долг — `PhaserArena.update()` (~360 строк инлайн-блоков); см. `refactor-solid.md` WS5.
 
 ---
 
@@ -61,12 +61,12 @@ If task already done in repo: write "already done" + proof (grep/paths) and stop
 ## Очередь для Devstral (строго по порядку)
 
 ```
-DS-0a ✓ → DS-0b ✓ → DS-0c ✓ → DS-1a ✓ → DS-1b ✓ → DS-1c ✓ → DS-1d ✓ → DS-1e ✓/partial
-  → DS-1f → DS-1g
+DS-0a ✓ → DS-0b ✓ → DS-0c ✓ → DS-1a ✓ → DS-1b ✓ → DS-1c ✓ → DS-1d ✓ → DS-1e ✓
+  → DS-1f ✓ → DS-1g ✓
   → DS-2a ✓ → DS-2b ✓ → DS-2c ✓ → DS-2d ✓
-  → DS-3a ✓ → DS-3b ✓ → DS-4a ✓ → DS-4b ✓
-  → DS-5a → DS-5b → DS-5c → DS-5d → DS-5e
-  → DS-4c (player slice, user confirm) → …
+  → DS-3a ✓ → DS-3b ✓ → DS-4a ✓ → DS-4b ✓ → DS-4c ✓
+  → DS-5a ✓ → DS-5b ✓ → DS-5c ✓ → DS-5d ✓ → DS-5e ✓
+  → все DS-задачи завершены; следующий код-тред = WS5-остаток (PhaserArena.update)
 ```
 
 Не перескакивай. Если задача уже сделана — «already done» + proof и стоп.
@@ -109,10 +109,7 @@ Goal: every live HUD/tutorial WS import uses src/lib/globalSocket.ts only.
 
 ---
 
-## DS-1e — Extract lifecycle (move only) — PARTIAL
-
-`player_dead` / `respawn*` уже в `lifecycle.handler.ts`.  
-`update` всё ещё в MH → закрывается **DS-1f**.
+## DS-1e — Extract lifecycle (move only) — DONE
 
 ```text
 SYSTEM: (paste SYSTEM)
@@ -125,7 +122,7 @@ If dead/respawn already moved but update remains: write "partially done" and say
 
 ---
 
-## DS-1f — Move `update` + `tutorial_complete` into lifecycle — **NEXT**
+## DS-1f — Move `update` + `tutorial_complete` into lifecycle — DONE
 
 ```text
 SYSTEM: (paste SYSTEM)
@@ -143,7 +140,7 @@ Next: DS-1g
 
 ---
 
-## DS-1g — Extract pickup + asteroid into world.handler
+## DS-1g — Extract pickup + asteroid into world.handler — DONE
 
 ```text
 SYSTEM: (paste SYSTEM)
@@ -185,7 +182,7 @@ See `docs/prompts/phaser-socket-cases.md`.
 
 ---
 
-## DS-4c — gameStore player slice (позже, high caution)
+## DS-4c — gameStore player slice — DONE
 
 ```text
 SYSTEM: (paste SYSTEM)
@@ -203,7 +200,7 @@ Next: stop (or ask user for DS-4d quests/ui).
 
 ---
 
-## DS-5a — Deduplicate inputMovement vs scene — **after DS-1g**
+## DS-5a — Deduplicate inputMovement vs scene — DONE
 
 ```text
 SYSTEM: (paste SYSTEM)
@@ -220,7 +217,7 @@ Next: DS-5b
 
 ---
 
-## DS-5b — Extract localCombatFire only
+## DS-5b — Extract localCombatFire only — DONE
 
 ```text
 SYSTEM: (paste SYSTEM)
@@ -236,7 +233,7 @@ Next: DS-5c
 
 ---
 
-## DS-5c — Extract skillEffectsTick only
+## DS-5c — Extract skillEffectsTick only — DONE
 
 ```text
 SYSTEM: (paste SYSTEM)
@@ -251,7 +248,7 @@ Next: DS-5d
 
 ---
 
-## DS-5d — Extract hudWorldTick only
+## DS-5d — Extract hudWorldTick only — DONE
 
 ```text
 SYSTEM: (paste SYSTEM)
@@ -266,7 +263,7 @@ Next: DS-5e
 
 ---
 
-## DS-5e — Extract remoteInterpolate leftover
+## DS-5e — Extract remoteInterpolate leftover — DONE
 
 ```text
 SYSTEM: (paste SYSTEM)
@@ -347,4 +344,4 @@ OUTPUT: root cause (1–2 sentences), fix, files changed, how to re-run CI.
 | Сильная модель | `refactor-solid.md` — `WS*` |
 | Очень слабая Flash | `refactor-qwen.md` — `BATCH*` |
 
-**Старт сейчас:** `DS-1f` (сильная модель: `WS1f`).
+**Статус:** все `DS-*` завершены. Остаточный долг — `PhaserArena.update()` (WS5-остаток).

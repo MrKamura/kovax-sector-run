@@ -71,7 +71,6 @@ export function createBlackHoleMesh(
     opacity: 0.85,
     side: THREE.DoubleSide,
     depthWrite: false,
-    side: THREE.DoubleSide,
   });
   const disk = new THREE.Mesh(diskGeo, diskMat);
   disk.rotation.x = -Math.PI / 2;
