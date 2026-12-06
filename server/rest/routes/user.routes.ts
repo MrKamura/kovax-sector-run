@@ -32,6 +32,8 @@ export const handleNickname: Handler = async (req, res, ctx, auth) => {
     return;
   }
   const user = auth.user;
+  // DEBUG: log auth.user to see if isAdmin is present
+  console.log('[handleNickname] auth.user:', { id: user.id, email: user.email, isAdmin: user.isAdmin });
   const body = (await readJsonBody(req)) as { nickname?: unknown } | null;
   const nickname = String(body?.nickname ?? "").trim();
   if (!nickname || nickname.length < 3) {
@@ -66,6 +68,8 @@ export const handleSettings: Handler = async (req, res, ctx, auth) => {
     return;
   }
   const user = auth.user;
+  // DEBUG: log auth.user to see if isAdmin is present
+  console.log('[handleSettings] auth.user:', { id: user.id, email: user.email, isAdmin: user.isAdmin });
   const body = (await readJsonBody(req)) as {
     musicVolume?: unknown;
     sfxVolume?: unknown;
