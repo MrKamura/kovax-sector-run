@@ -117,8 +117,6 @@ export const handleMe: Handler = async (req, res, ctx) => {
     await ctx.db.updateUser(user.id, { shipChoice: BASE_KEEPER_ID });
     user.shipChoice = BASE_KEEPER_ID;
   }
-  // DEBUG: log raw user object from DB
-  console.log('[handleMe] user from DB:', { id: user.id, email: user.email, isAdmin: user.isAdmin, keys: Object.keys(user) });
   const nextExpiry = await refreshSession(ctx.db, token);
   sendJson(
     res,
