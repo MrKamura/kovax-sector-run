@@ -48,6 +48,7 @@ export function KeeperEvolutionPanel({
 }: KeeperEvolutionPanelProps) {
   const [appearance, setAppearance] = useState<KeeperAppearance | null>(currentAppearance);
   const [isDirty, setIsDirty] = useState(false);
+  const [previewLevel, setPreviewLevel] = useState<number>(1);
 
   const player = useGameStore((s) => s.player);
   const user = useGameStore((s) => s.user);
@@ -56,6 +57,7 @@ export function KeeperEvolutionPanel({
   useEffect(() => {
     if (!appearance && player && user) {
       const level = player.level ?? 1;
+      setPreviewLevel(level);
       const skillLevels = player.mutations?.skillLevels ?? {};
       const defaultAppearance = computeKeeperAppearance(level, skillLevels, {}, user.id);
       setAppearance(defaultAppearance);
@@ -124,17 +126,18 @@ export function KeeperEvolutionPanel({
           {/* Level Slider (affects sizeTier) */}
           <div className={styles.menuRow}>
             <span className={styles.menuLabel}>
-              Уровень: {player?.level ?? 1}
+              Уровень (предпросмотр): {previewLevel}
             </span>
             <input
               className={styles.menuSlider}
               type="range"
               min={1}
               max={100}
-              value={player?.level ?? 1}
+              value={previewLevel}
               onChange={(e) => {
                 const newLevel = Number(e.target.value);
-                // Recompute appearance with new level
+                setPreviewLevel(newLevel);
+                // Recompute appearance with new level (preview only, doesn't change real level)
                 if (player && user) {
                   const skillLevels = player.mutations?.skillLevels ?? {};
                   const newAppearance = computeKeeperAppearance(newLevel, skillLevels, {}, user.id);
