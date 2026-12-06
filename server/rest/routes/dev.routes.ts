@@ -136,14 +136,23 @@ export const handleDevBotMove: Handler = async (req, res, ctx, auth) => {
 
     const userId = userResult.rows[0].id;
 
-    // Update player's sector
+    // Update player's sector in DB
     await ctx.db.pool.query(
       'UPDATE players SET "sectorId" = $1 WHERE "userId" = $2',
       [sectorId, userId]
     );
 
-    // Send WebSocket message to move the bot (if connected)
-    // For now, just update DB - the bot will pick up the change on next tick
+    // Update presence in memory (if bot is connected)
+    const presenceEntry = ctx.presence.getEntry(userId);
+    if (presenceEntry) {
+      presenceEntry.sectorId = sectorId;
+      presenceEntry.updatedAt = Date.now();
+      ctx.presence.setEntry(userId, presenceEntry);
+      
+      // Broadcast updated presence to the sector
+      ctx.broadcast.broadcastPresence(sectorId, ctx.presence);
+    }
+
     sendJson(res, 200, { ok: true, message: `Bot ${email} moved to sector ${sectorId}` });
   } catch (error) {
     sendJson(res, 500, {
