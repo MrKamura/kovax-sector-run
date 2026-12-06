@@ -378,6 +378,17 @@ class AiBot {
       if (msg.vengeance?.targetUserId) {
         // tracked via killedBy on death; presence of vengeance is fine
       }
+    } else if (t === "force_move" && typeof msg.sectorId === "string") {
+      // Admin forced move to a different sector
+      const newSectorId = msg.sectorId;
+      if (newSectorId !== this.sectorId) {
+        console.log(`[${this.cfg.nickname}] FORCE MOVE to ${newSectorId} (was ${this.sectorId})`);
+        this.sectorId = newSectorId;
+        this.sectorEnteredAt = Date.now();
+        this.warping = false;
+        this.questActive = false;
+        this.pvpQuestActive = false;
+      }
     } else if (t === "teleport_complete") {
       if (typeof msg.x === "number") this.x = msg.x;
       if (typeof msg.y === "number") this.y = msg.y;

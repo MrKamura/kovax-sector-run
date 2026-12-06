@@ -153,6 +153,17 @@ export const handleDevBotMove: Handler = async (req, res, ctx, auth) => {
       ctx.broadcast.broadcastPresence(sectorId, ctx.presence);
     }
 
+    // Send force_move message to bot's WebSocket if connected
+    const sockets = ctx.presence.getSockets(userId);
+    if (sockets) {
+      const message = JSON.stringify({ type: 'force_move', sectorId });
+      for (const socket of sockets) {
+        if (socket.readyState === 1) { // WebSocket.OPEN
+          socket.send(message);
+        }
+      }
+    }
+
     sendJson(res, 200, { ok: true, message: `Bot ${email} moved to sector ${sectorId}` });
   } catch (error) {
     sendJson(res, 500, {
