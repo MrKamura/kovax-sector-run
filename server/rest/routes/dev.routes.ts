@@ -21,9 +21,61 @@ const requireAdmin = (res: ServerResponse, auth: RestAuth | null): boolean => {
   return true;
 };
 
-export const handleDevBotsGet: Handler = async (_req, res, _ctx, auth) => {
+export const handleDevBotsGet: Handler = async (_req, res, ctx, auth) => {
   if (!requireAdmin(res, auth)) return;
-  sendJson(res, 200, { bots: _ctx.devAiBots.getStatus() });
+  
+  // Get bot status
+  const status = ctx.devAiBots.getStatus();
+  
+  // Get bot details from DB (level, sector, mutations)
+  const botEmails = ['bot1@kovax.local', 'bot2@kovax.local', 'bot3@kovax.local'];
+  const bots: Array<{
+    email: string;
+    nickname: string | null;
+    level: number;
+    sectorId: string | null;
+    health: number;
+    maxHealth: number;
+    tokens: number;
+    purchasedSkills: string[];
+  }> = [];
+  
+  for (const email of botEmails) {
+    try {
+      const userResult = await ctx.db.pool.query(
+        'SELECT id, nickname FROM users WHERE email = $1',
+        [email]
+      );
+      if (userResult.rows.length === 0) continue;
+      
+      const user = userResult.rows[0];
+      const playerResult = await ctx.db.pool.query(
+        'SELECT level, "sectorId", health, "maxHealth", resources, mutations FROM players WHERE "userId" = $1',
+        [user.id]
+      );
+      
+      if (playerResult.rows.length === 0) continue;
+      
+      const player = playerResult.rows[0];
+      const resources = player.resources ?? { tokens: 0 };
+      const mutations = player.mutations ?? { purchasedSkills: [] };
+      
+      bots.push({
+        email,
+        nickname: user.nickname,
+        level: player.level ?? 1,
+        sectorId: player.sectorId ?? null,
+        health: player.health ?? 100,
+        maxHealth: player.maxHealth ?? 100,
+        tokens: Number(resources.tokens ?? 0),
+        purchasedSkills: mutations.purchasedSkills ?? [],
+      });
+    } catch (error) {
+      console.error(`Failed to load bot ${email}:`, error);
+    }
+  }
+  
+  sendJson(res, 200, { bots: status, details: bots });
 };
 
 export const handleDevBotsStart: Handler = async (req, res, ctx, auth) => {
@@ -55,6 +107,47 @@ export const handleDevBotsRestart: Handler = async (req, res, ctx, auth) => {
   } catch (error) {
     sendJson(res, 500, {
       error: error instanceof Error ? error.message : "Failed to restart AI bots.",
+    });
+  }
+};
+
+export const handleDevBotMove: Handler = async (req, res, ctx, auth) => {
+  if (!requireAdmin(res, auth)) return;
+
+  const body = (await readJsonBody(req)) as { email?: unknown; sectorId?: unknown } | null;
+  const email = String(body?.email ?? '').trim();
+  const sectorId = String(body?.sectorId ?? '').trim();
+
+  if (!email || !sectorId) {
+    sendJson(res, 400, { error: 'Email and sectorId are required.' });
+    return;
+  }
+
+  try {
+    // Find user by email
+    const userResult = await ctx.db.pool.query(
+      'SELECT id FROM users WHERE email = $1',
+      [email]
+    );
+    if (userResult.rows.length === 0) {
+      sendJson(res, 404, { error: 'Bot not found.' });
+      return;
+    }
+
+    const userId = userResult.rows[0].id;
+
+    // Update player's sector
+    await ctx.db.pool.query(
+      'UPDATE players SET "sectorId" = $1 WHERE "userId" = $2',
+      [sectorId, userId]
+    );
+
+    // Send WebSocket message to move the bot (if connected)
+    // For now, just update DB - the bot will pick up the change on next tick
+    sendJson(res, 200, { ok: true, message: `Bot ${email} moved to sector ${sectorId}` });
+  } catch (error) {
+    sendJson(res, 500, {
+      error: error instanceof Error ? error.message : 'Failed to move bot.',
     });
   }
 };
