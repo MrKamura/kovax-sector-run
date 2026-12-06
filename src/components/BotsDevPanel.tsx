@@ -46,7 +46,7 @@ export function BotsDevPanel({ onClose }: BotsDevPanelProps) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [movingBot, setMovingBot] = useState<string | null>(null);
-  const [targetSector, setTargetSector] = useState<string>('');
+  const [targetSectors, setTargetSectors] = useState<Record<string, string>>({});
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -204,8 +204,8 @@ export function BotsDevPanel({ onClose }: BotsDevPanelProps) {
                       <input
                         type="text"
                         placeholder="ID сектора (например L1-01)"
-                        value={targetSector}
-                        onChange={(e) => setTargetSector(e.target.value)}
+                        value={targetSectors[bot.email] ?? ''}
+                        onChange={(e) => setTargetSectors(prev => ({ ...prev, [bot.email]: e.target.value }))}
                         style={{
                           flex: 1,
                           padding: '6px 10px',
@@ -218,8 +218,8 @@ export function BotsDevPanel({ onClose }: BotsDevPanelProps) {
                       />
                       <button
                         type="button"
-                        onClick={() => void moveBot(bot.email, targetSector)}
-                        disabled={movingBot === bot.email || !targetSector.trim()}
+                        onClick={() => void moveBot(bot.email, targetSectors[bot.email] ?? '')}
+                        disabled={movingBot === bot.email || !(targetSectors[bot.email] ?? '').trim()}
                         style={{
                           padding: '6px 12px',
                           border: '1px solid #2c3644',
