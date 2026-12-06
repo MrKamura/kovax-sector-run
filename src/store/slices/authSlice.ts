@@ -89,6 +89,9 @@ export const createAuthSlice = (set: SetState): AuthState => ({
     set({ authLoading: true, authError: null });
     try {
       const data = await request<{ user: UserState | null }>("/api/auth/me");
+      // DEBUG: log what server returned
+      console.log('[loadSession] /api/auth/me response:', data);
+      console.log('[loadSession] user.isAdmin:', data.user?.isAdmin);
       saveCachedUser(data.user);
       set({
         user: data.user,
@@ -130,6 +133,9 @@ export const createAuthSlice = (set: SetState): AuthState => ({
         method: "POST",
         body: JSON.stringify({ email, password }),
       });
+      // DEBUG: log what server returned on login
+      console.log('[login] /api/auth/login response:', data);
+      console.log('[login] user.isAdmin:', data.user?.isAdmin);
       saveCachedUser(data.user);
       set({ user: data.user, authLoading: false });
     } catch (error) {
