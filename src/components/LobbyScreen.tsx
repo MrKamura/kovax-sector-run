@@ -25,8 +25,6 @@ export function LobbyScreen({ onPlay }: LobbyScreenProps) {
   const [evolutionPanelOpen, setEvolutionPanelOpen] = useState(false);
   const [botsPanelOpen, setBotsPanelOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const devMode = useGameStore((s) => s.devMode);
-  const setDevMode = useGameStore((s) => s.setDevMode);
 
   // Fallback appearance if not yet loaded from Phaser
   const appearance =
@@ -136,14 +134,6 @@ export function LobbyScreen({ onPlay }: LobbyScreenProps) {
               >
                 🤖 Боты
               </button>
-              <label className={styles.lobbyDevModeCheckbox}>
-                <input
-                  type="checkbox"
-                  checked={devMode}
-                  onChange={(e) => setDevMode(e.target.checked)}
-                />
-                <span>Режим разработчика</span>
-              </label>
             </>
           )}
           <button
@@ -163,11 +153,11 @@ export function LobbyScreen({ onPlay }: LobbyScreenProps) {
         </div>
       </div>
 
-      {botsPanelOpen && user?.isAdmin && devMode && (
+      {botsPanelOpen && user?.isAdmin && (
         <BotsDevPanel onClose={() => setBotsPanelOpen(false)} />
       )}
 
-      {evolutionPanelOpen && appearance && user?.isAdmin && devMode && (
+      {evolutionPanelOpen && appearance && user?.isAdmin && (
         <KeeperEvolutionPanel
           currentAppearance={appearance}
           onClose={() => setEvolutionPanelOpen(false)}

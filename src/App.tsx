@@ -77,6 +77,7 @@ export default function Home() {
   const gameContainerRef = useRef<HTMLDivElement>(null);
   const keeperAppearance = useGameStore((s) => s.keeperAppearance);
   const devMode = useGameStore((s) => s.devMode);
+  const setDevMode = useGameStore((s) => s.setDevMode);
 
   const needsNickname = !!user && !user.nickname;
 
@@ -109,6 +110,13 @@ export default function Home() {
     if (!user?.id) return;
     void loadPlayer();
   }, [loadPlayer, user?.id]);
+
+  // Auto-enable dev mode for admins
+  useEffect(() => {
+    if (user?.isAdmin && !devMode) {
+      setDevMode(true);
+    }
+  }, [user?.isAdmin, devMode, setDevMode]);
 
   useEffect(() => {
     if (levelUpCelebration) {
