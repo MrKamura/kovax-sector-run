@@ -97,7 +97,8 @@ export default function Home() {
     showIntroStoryActive && !introStory.introStoryDismissed;
 
   const isInGame = !!user && !needsNickname;
-  const showLobby = isInGame && inLobby && !showSplashVisible && !showIntroStory;
+  // Wait for session to be ready before showing lobby (ensures isAdmin is loaded)
+  const showLobby = isInGame && sessionReady && inLobby && !showSplashVisible && !showIntroStory;
   const showGame = isInGame && !inLobby && !showSplashVisible && !showIntroStory;
   const tutorial = useTutorial(isInGame);
   useCooldownTick(skillCooldowns, vengeance?.expiresAt);
