@@ -185,7 +185,12 @@ export const handleDevSaveAppearance: Handler = async (req, res, ctx, auth) => {
 
   try {
     // Get the current user's player record
-    const user = auth!.user;
+    const user = auth?.user;
+    if (!user || user.id == null) {
+      sendJson(res, 401, { error: 'Unauthorized.' });
+      return;
+    }
+    
     const player = await ctx.db.getPlayerByUserId(user.id);
     if (!player) {
       sendJson(res, 404, { error: 'Player not found.' });
@@ -198,7 +203,7 @@ export const handleDevSaveAppearance: Handler = async (req, res, ctx, auth) => {
     // Update presence in memory if player is online
     const presenceEntry = ctx.presence.getEntry(user.id);
     if (presenceEntry) {
-      presenceEntry.appearance = appearance;
+      presenceEntry.appearance = appearance as any;
       presenceEntry.updatedAt = Date.now();
       ctx.presence.setEntry(user.id, presenceEntry);
       
