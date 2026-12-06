@@ -39,6 +39,7 @@ export interface User {
   chatWidth: number | null;
   chatHeight: number | null;
   chatOpacity: number | null;
+  isAdmin?: boolean;
   createdAt: Date;
   updatedAt: Date;
 }

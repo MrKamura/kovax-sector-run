@@ -17,11 +17,13 @@ const publicUser = (user: {
   email: string;
   nickname: string | null;
   shipChoice: string | null;
+  isAdmin?: boolean;
 }) => ({
   id: user.id,
   email: user.email,
   nickname: user.nickname,
   shipChoice: user.shipChoice,
+  isAdmin: user.isAdmin ?? false,
 });
 
 export const handleNickname: Handler = async (req, res, ctx, auth) => {
@@ -147,6 +149,7 @@ export const handleSettings: Handler = async (req, res, ctx, auth) => {
       shipChoice: user.shipChoice,
       musicVolume: Number(user.musicVolume ?? 0.45),
       sfxVolume: Number(user.sfxVolume ?? 0.55),
+      isAdmin: user.isAdmin ?? false,
     },
   });
 };
