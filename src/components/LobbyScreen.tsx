@@ -16,6 +16,9 @@ export function LobbyScreen({ onPlay }: LobbyScreenProps) {
   const player = useGameStore((s) => s.player);
   const user = useGameStore((s) => s.user);
   const keeperAppearance = useGameStore((s) => s.keeperAppearance);
+  
+  // DEBUG: log user state on every render
+  console.log('[LobbyScreen] render - user:', user, 'isAdmin:', user?.isAdmin);
   const musicVolume = useGameStore((s) => s.musicVolume);
   const sfxVolume = useGameStore((s) => s.sfxVolume);
   const setMusicVolume = useGameStore((s) => s.setMusicVolume);
