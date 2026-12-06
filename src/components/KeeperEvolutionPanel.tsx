@@ -121,6 +121,30 @@ export function KeeperEvolutionPanel({
         </div>
 
         <div className={styles.menuBody}>
+          {/* Level Slider (affects sizeTier) */}
+          <div className={styles.menuRow}>
+            <span className={styles.menuLabel}>
+              Уровень: {player?.level ?? 1}
+            </span>
+            <input
+              className={styles.menuSlider}
+              type="range"
+              min={1}
+              max={100}
+              value={player?.level ?? 1}
+              onChange={(e) => {
+                const newLevel = Number(e.target.value);
+                // Recompute appearance with new level
+                if (player && user) {
+                  const skillLevels = player.mutations?.skillLevels ?? {};
+                  const newAppearance = computeKeeperAppearance(newLevel, skillLevels, {}, user.id);
+                  setAppearance(newAppearance);
+                  setIsDirty(true);
+                }
+              }}
+            />
+          </div>
+
           {/* 3D Preview */}
           <KeeperPreview3D appearance={appearance} />
 
