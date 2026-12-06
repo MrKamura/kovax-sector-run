@@ -20,7 +20,7 @@
 1. Auth (`AuthScreen`)
 2. Nickname
 3. Splash → Intro story
-4. **Lobby** (`LobbyScreen`): 3D preview, stats, buttons (Играть / Эволюция / Боты / Настройки / Выход)
+4. **Lobby** (`LobbyScreen`): 3D preview (`KeeperPreview3D` = same `createKeeperMesh` as Arena3D; appearance from `/api/player` / store, not empty-playstyle fallback), stats, buttons (Играть / Эволюция / Боты / Настройки / Выход)
 5. Game: `SpaceArena` + HUD (quests, chat, player panel, menu, overlays)
    - Кнопка 🏠 в правом верхнем углу HUD — возврат в лобби
    - Кнопка 🧬 — открытие конструктора эволюции
@@ -65,7 +65,7 @@ REST calls go to `/api/*` (served by the game process, `server/rest/`).
 | `PhaserArena/constants.ts` | Client spawn-immunity sentinel |
 | `PhaserArena/inputMovement.ts` | Input and movement handling (extracted from PhaserArena.tsx update()); now handles safe-zone state and death/respawn logic |
 | `PhaserArena/localCombatFire.ts` | Local combat: tap Venom whip lash + continuous tentacles (`continuous_laser`); publishes Arena3D `whips` |
-| `PhaserArena/skillEffectsTick.ts` | Skill effects tick handling (extracted from PhaserArena.tsx update()); manages buff timers, visual effects, and skill hotkey activation. Also called from the chat/exit early-return block to avoid HUD duplication. |
+| `PhaserArena/skillEffectsTick.ts` | Skill buff timers and hotkeys. Cast graphics are Arena3D (`skillAuraMesh.ts`), not the hidden Phaser canvas. |
 | `PhaserArena/hudWorldTick.ts` | HUD world tick: exit/safe-zone/BH countdowns + low-HP vignette/shake/heartbeat (no tension BGM) |
 | `PhaserArena/pendingSkillEffects.ts` | Pending server skill effects processing (immunity, healing, fury, teleport, gravity_pit); extracted from update() start |
 | `PhaserArena/playerStateSync.ts` | Player state sync from store (health, level scale, server position); extracted from update() |

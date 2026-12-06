@@ -429,6 +429,8 @@ const createSpaceArenaScene = (
         spawnRotation + getSkinRotationOffset(user?.shipChoice)
       );
       this.player.play(getShipIdleAnim(user?.shipChoice));
+      // Apply store/API appearance immediately — presence Zod used to strip it.
+      this.applyLocalKeeperAppearance();
       this.player.setDamping(true);
       this.player.setDrag(0.92);
       this.player.setMaxVelocity(MOVE_SPEED * this.playerSpeedMultiplier);
@@ -646,9 +648,19 @@ const createSpaceArenaScene = (
 
     private publishArena3DFrame() {
       if (!this.arena3dEnabled || !this.player) return;
-      const appearance = this.player.getData("appearance") as
-        | { tint?: number; scale?: number }
-        | undefined;
+      const storeAppearance = gameStore.getState().keeperAppearance;
+      const appearance =
+        (this.player.getData("appearance") as
+          | { tint?: number; scale?: number }
+          | undefined) ?? storeAppearance ?? undefined;
+      if (!this.player.getData("appearance") && storeAppearance) {
+        applyKeeperAppearanceToSprite(
+          this,
+          this.player,
+          gameStore.getState().user?.shipChoice,
+          storeAppearance
+        );
+      }
       // Mirror poses into Phaser-free sim scaffold (Phase 4).
       const sim = getSharedArenaSim();
       const body = this.player.body as Phaser.Physics.Arcade.Body | null;
@@ -754,6 +766,14 @@ const createSpaceArenaScene = (
         blackHoleSprites: this.blackHoleSprites,
         continuousLaserBeams: this.arena3dBeamSegments,
         whips: this.arena3dWhips,
+        skillAura:
+          store.activeSkillEffect && store.activeSkillEffect.expiresAt > Date.now()
+            ? {
+                skillId: store.activeSkillEffect.skillId,
+                x: this.player.x,
+                y: this.player.y,
+              }
+            : null,
         floatingLabels,
         hudLabels,
       } as ArenaFrameSource;

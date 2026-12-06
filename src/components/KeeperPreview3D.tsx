@@ -1,12 +1,26 @@
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
-import { createKeeperMesh, disposeKeeperMesh, type KeeperMeshAppearance } from "./Arena3D/createKeeperMesh";
+import {
+  createKeeperMesh,
+  disposeKeeperMesh,
+  keeperAppearanceKey,
+  tickKeeperMesh,
+  type KeeperMeshAppearance,
+} from "./Arena3D/createKeeperMesh";
 import type { KeeperAppearance } from "../../server/game/shared/keeperAppearance";
 import styles from "@/page.module.css";
 
 type KeeperPreview3DProps = {
   appearance: KeeperAppearance;
 };
+
+/**
+ * Match Arena3DView.placeCamera: high + mild tilt
+ * (CAMERA_TILT_OFFSET+LOOK_AHEAD) / CAMERA_HEIGHT ≈ 0.19.
+ */
+const CAM_HEIGHT = 2.55;
+const CAM_TILT_Z = 0.55;
+const YAW_SPIN = 0.28;
 
 export function KeeperPreview3D({ appearance }: KeeperPreview3DProps) {
   const containerRef = useRef<HTMLDivElement>(null);
@@ -15,38 +29,38 @@ export function KeeperPreview3D({ appearance }: KeeperPreview3DProps) {
   const rendererRef = useRef<THREE.WebGLRenderer | null>(null);
   const keeperRef = useRef<THREE.Group | null>(null);
   const animationIdRef = useRef<number | null>(null);
-
-  // Camera orbit state
+  const spinRef = useRef(0);
+  const appearanceKeyRef = useRef("");
+  const yawRef = useRef(0);
   const isDraggingRef = useRef(false);
   const previousMouseRef = useRef({ x: 0, y: 0 });
-  const sphericalRef = useRef({ theta: 0, phi: Math.PI / 3, radius: 3 });
+  const zoomRef = useRef(1);
+
+  const placeCamera = () => {
+    const camera = cameraRef.current;
+    if (!camera) return;
+    const z = zoomRef.current;
+    // Same relative vantage as the arena: above + slightly “south”, look at origin.
+    camera.position.set(0, CAM_HEIGHT * z, CAM_TILT_Z * z);
+    camera.lookAt(0, 0.05, 0);
+  };
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
-    // Scene setup
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x0a0c10);
+    scene.background = new THREE.Color(0x070a0e);
     sceneRef.current = scene;
 
     const camera = new THREE.PerspectiveCamera(
-      50,
-      container.clientWidth / container.clientHeight,
-      0.1,
-      1000
+      42,
+      Math.max(0.01, container.clientWidth / Math.max(1, container.clientHeight)),
+      0.05,
+      100
     );
     cameraRef.current = camera;
-
-    // Set initial camera position from spherical coords
-    const updateCameraPosition = () => {
-      const { theta, phi, radius } = sphericalRef.current;
-      camera.position.x = radius * Math.sin(phi) * Math.sin(theta);
-      camera.position.y = radius * Math.cos(phi);
-      camera.position.z = radius * Math.sin(phi) * Math.cos(theta);
-      camera.lookAt(0, 0, 0);
-    };
-    updateCameraPosition();
+    placeCamera();
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setSize(container.clientWidth, container.clientHeight);
@@ -54,53 +68,32 @@ export function KeeperPreview3D({ appearance }: KeeperPreview3DProps) {
     container.appendChild(renderer.domElement);
     rendererRef.current = renderer;
 
-    // Lighting
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+    const ambientLight = new THREE.AmbientLight(0xb8d4ff, 0.55);
     scene.add(ambientLight);
+    const key = new THREE.DirectionalLight(0xffffff, 0.9);
+    key.position.set(1.2, 4.2, 2.4);
+    scene.add(key);
+    const fill = new THREE.DirectionalLight(0x6a9cff, 0.35);
+    fill.position.set(-2.2, 2.0, -1.4);
+    scene.add(fill);
 
-    const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
-    directionalLight.position.set(5, 5, 5);
-    scene.add(directionalLight);
-
-    const pointLight = new THREE.PointLight(0x4a9eff, 0.5, 10);
-    pointLight.position.set(-2, 2, 2);
-    scene.add(pointLight);
-
-    // Mouse/touch controls
     const handleMouseDown = (e: MouseEvent) => {
       isDraggingRef.current = true;
       previousMouseRef.current = { x: e.clientX, y: e.clientY };
     };
-
     const handleMouseMove = (e: MouseEvent) => {
       if (!isDraggingRef.current) return;
-
       const deltaX = e.clientX - previousMouseRef.current.x;
-      const deltaY = e.clientY - previousMouseRef.current.y;
-
-      // Update spherical coordinates
-      sphericalRef.current.theta -= deltaX * 0.01;
-      sphericalRef.current.phi = Math.max(
-        0.1,
-        Math.min(Math.PI - 0.1, sphericalRef.current.phi + deltaY * 0.01)
-      );
-
+      yawRef.current -= deltaX * 0.01;
       previousMouseRef.current = { x: e.clientX, y: e.clientY };
-      updateCameraPosition();
     };
-
     const handleMouseUp = () => {
       isDraggingRef.current = false;
     };
-
     const handleWheel = (e: WheelEvent) => {
       e.preventDefault();
-      // Zoom: adjust radius (clamp between 1.5 and 8)
-      sphericalRef.current.radius = Math.max(
-        1.5,
-        Math.min(8, sphericalRef.current.radius + e.deltaY * 0.002)
-      );
-      updateCameraPosition();
+      zoomRef.current = Math.max(0.7, Math.min(1.8, zoomRef.current + e.deltaY * 0.0015));
+      placeCamera();
     };
 
     const canvas = renderer.domElement;
@@ -110,48 +103,48 @@ export function KeeperPreview3D({ appearance }: KeeperPreview3DProps) {
     canvas.addEventListener("mouseleave", handleMouseUp);
     canvas.addEventListener("wheel", handleWheel, { passive: false });
 
-    // Animation loop
     const animate = () => {
       animationIdRef.current = requestAnimationFrame(animate);
-
-      if (keeperRef.current && !isDraggingRef.current) {
-        // Gentle rotation when not dragging
-        keeperRef.current.rotation.y += 0.005;
+      spinRef.current += 0.02;
+      if (!isDraggingRef.current) {
+        yawRef.current += 0.008;
       }
-
+      const keeper = keeperRef.current;
+      if (keeper) {
+        // EntityMesh3D: yaw = travel − π/2, lean x = −0.12
+        keeper.rotation.x = -0.12;
+        keeper.rotation.y = -Math.PI / 2 + yawRef.current * YAW_SPIN;
+        tickKeeperMesh(keeper, spinRef.current, 1.4, 0);
+      }
       renderer.render(scene, camera);
     };
     animate();
 
-    // Cleanup
     return () => {
-      if (animationIdRef.current) {
-        cancelAnimationFrame(animationIdRef.current);
-      }
+      if (animationIdRef.current) cancelAnimationFrame(animationIdRef.current);
       canvas.removeEventListener("mousedown", handleMouseDown);
       canvas.removeEventListener("mousemove", handleMouseMove);
       canvas.removeEventListener("mouseup", handleMouseUp);
       canvas.removeEventListener("mouseleave", handleMouseUp);
       canvas.removeEventListener("wheel", handleWheel);
-      if (container && renderer.domElement && container.contains(renderer.domElement)) {
+      if (keeperRef.current) {
+        scene.remove(keeperRef.current);
+        disposeKeeperMesh(keeperRef.current);
+        keeperRef.current = null;
+      }
+      if (container.contains(renderer.domElement)) {
         container.removeChild(renderer.domElement);
       }
       renderer.dispose();
+      sceneRef.current = null;
+      cameraRef.current = null;
+      rendererRef.current = null;
     };
   }, []);
 
-  // Update keeper mesh when appearance changes
   useEffect(() => {
     if (!sceneRef.current) return;
 
-    // Remove old keeper
-    if (keeperRef.current) {
-      sceneRef.current.remove(keeperRef.current);
-      disposeKeeperMesh(keeperRef.current);
-      keeperRef.current = null;
-    }
-
-    // Create new keeper
     const meshAppearance: KeeperMeshAppearance = {
       sizeTier: appearance.sizeTier,
       tint: appearance.tint,
@@ -160,26 +153,34 @@ export function KeeperPreview3D({ appearance }: KeeperPreview3DProps) {
       accents: appearance.accents,
       dnaSeed: appearance.dnaSeed,
     };
+    const key = keeperAppearanceKey(meshAppearance);
+    if (key === appearanceKeyRef.current && keeperRef.current) return;
+    appearanceKeyRef.current = key;
+
+    if (keeperRef.current) {
+      sceneRef.current.remove(keeperRef.current);
+      disposeKeeperMesh(keeperRef.current);
+      keeperRef.current = null;
+    }
 
     const keeper = createKeeperMesh({ appearance: meshAppearance });
+    keeper.rotation.x = -0.12;
+    keeper.rotation.y = -Math.PI / 2;
     keeper.position.set(0, 0, 0);
     sceneRef.current.add(keeper);
     keeperRef.current = keeper;
   }, [appearance]);
 
-  // Handle resize
   useEffect(() => {
     const handleResize = () => {
       if (!containerRef.current || !cameraRef.current || !rendererRef.current) return;
-
       const width = containerRef.current.clientWidth;
       const height = containerRef.current.clientHeight;
-
-      cameraRef.current.aspect = width / height;
+      cameraRef.current.aspect = width / Math.max(1, height);
       cameraRef.current.updateProjectionMatrix();
       rendererRef.current.setSize(width, height);
+      placeCamera();
     };
-
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
   }, []);
@@ -187,9 +188,9 @@ export function KeeperPreview3D({ appearance }: KeeperPreview3DProps) {
   return (
     <div className={styles.preview3DContainer}>
       <div ref={containerRef} className={styles.preview3DCanvas} />
-      <div className={styles.preview3DLabel}>3D Превью</div>
+      <div className={styles.preview3DLabel}>Как в игре</div>
       <div className={styles.preview3DHint}>
-        Зажми ЛКМ и двигай — вращение • Колесо — зум
+        ЛКМ — поворот • Колесо — зум
       </div>
     </div>
   );

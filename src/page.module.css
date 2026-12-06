@@ -860,6 +860,15 @@
   color: #c3c9d6;
 }
 
+.keeperFormName {
+  margin: 2px 0 0;
+  text-align: center;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #e8f4ff;
+}
+
 .menuSlider {
   width: 180px;
   max-width: 44vw;

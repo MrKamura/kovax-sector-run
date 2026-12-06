@@ -1,5 +1,6 @@
 import { gameStore } from "../../store/gameStore";
-import { getShipIdleAnim, getShipScale } from "./playerHelpers";
+import { getShipIdleAnim } from "./playerHelpers";
+import { applyKeeperAppearanceToSprite } from "./keeperAppearanceVisuals";
 
 /**
  * Context for death recovery (restore visibility, animation, physics after respawn).
@@ -23,13 +24,14 @@ export function handleDeathRecovery(context: DeathRecoveryContext): void {
   setDeathNotified(false);
 
   if (player && player.scene) {
+    const store = gameStore.getState();
     player.setVisible(true);
-    player.play(
-      getShipIdleAnim(gameStore.getState().user?.shipChoice),
-      true
-    );
-    player.setScale(
-      getShipScale(gameStore.getState().user?.shipChoice)
+    player.play(getShipIdleAnim(store.user?.shipChoice), true);
+    applyKeeperAppearanceToSprite(
+      player.scene,
+      player,
+      store.user?.shipChoice,
+      store.keeperAppearance
     );
     const body = player.body as Phaser.Physics.Arcade.Body | null;
     if (body) {

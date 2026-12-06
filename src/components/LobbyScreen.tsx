@@ -4,7 +4,13 @@ import { KeeperPreview3D } from "./KeeperPreview3D";
 import { KeeperEvolutionPanel } from "./KeeperEvolutionPanel";
 import { BotsDevPanel } from "./BotsDevPanel";
 import { SettingsMenu } from "./SettingsMenu";
-import { computeKeeperAppearance } from "../../server/game/shared/keeperAppearance";
+import {
+  computeKeeperAppearance,
+  parseKeeperAppearance,
+  KEEPER_SIZE_TIER_LABELS,
+  isMonsterForm,
+} from "../../server/game/shared/keeperAppearance";
+import { keeperAppearanceKey } from "./Arena3D/createKeeperMesh";
 import { GAME_TITLE } from "@/constants";
 import styles from "@/page.module.css";
 
@@ -26,9 +32,10 @@ export function LobbyScreen({ onPlay }: LobbyScreenProps) {
   const [botsPanelOpen, setBotsPanelOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
-  // Fallback appearance if not yet loaded from Phaser
+  // Prefer store/API appearance (same as Arena3D presence); never invent empty-playstyle look.
   const appearance =
     keeperAppearance ??
+    parseKeeperAppearance(player?.appearance) ??
     (player && user
       ? computeKeeperAppearance(
           player.level ?? 1,
@@ -57,7 +64,10 @@ export function LobbyScreen({ onPlay }: LobbyScreenProps) {
           {/* 3D Character Preview */}
           <div className={styles.lobbyPreviewWrapper}>
             {appearance ? (
-              <KeeperPreview3D appearance={appearance} />
+              <KeeperPreview3D
+                key={keeperAppearanceKey(appearance)}
+                appearance={appearance}
+              />
             ) : (
               <div className={styles.lobbyPreviewPlaceholder}>
                 Загрузка персонажа...
@@ -100,9 +110,11 @@ export function LobbyScreen({ onPlay }: LobbyScreenProps) {
                   </span>
                 </div>
                 <div className={styles.lobbyStatRow}>
-                  <span className={styles.lobbyStatLabel}>Размер</span>
+                  <span className={styles.lobbyStatLabel}>Форма</span>
                   <span className={styles.lobbyStatValue}>
-                    Tier {appearance.sizeTier}
+                    {KEEPER_SIZE_TIER_LABELS[appearance.sizeTier] ??
+                      `Tier ${appearance.sizeTier}`}
+                    {isMonsterForm(appearance.sizeTier) ? " 👹" : ""}
                   </span>
                 </div>
               </>

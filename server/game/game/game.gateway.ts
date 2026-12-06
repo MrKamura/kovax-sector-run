@@ -12,6 +12,7 @@ import {
   normalizeMonsterChoice,
 } from "./utils";
 import { computeAppearanceForUser } from "./appearance.util";
+import { appearanceOutOfSyncWithLevel, parseKeeperAppearance } from "../shared/keeperAppearance";
 import { BASE_KEEPER_ID } from "../shared/keeperBase";
 
 function broadcastPresenceToSector(presence: PresenceService, sectorId: string): void {
@@ -214,15 +215,22 @@ export class GameGateway {
       }
     }
 
-    // Load appearance from DB, fallback to compute if null
-    let appearance = await db.getPlayerByUserId(user.id).then(p => p?.appearance ?? null);
-    if (!appearance) {
-      appearance = await computeAppearanceForUser({ db }, user.id, level);
-      // Save computed appearance to DB for next time
-      try {
-        await db.updatePlayer(user.id, { appearance });
-      } catch (err) {
-        console.error('Failed to save initial appearance:', err);
+    // Load appearance from DB; recompute if missing or lagging level (e.g. rift at 100).
+    let appearance = existingPresence?.appearance ?? null;
+    if (!appearance || appearanceOutOfSyncWithLevel(appearance, level)) {
+      const row = await db.getPlayerByUserId(user.id);
+      appearance = parseKeeperAppearance(row?.appearance);
+      if (!appearance || appearanceOutOfSyncWithLevel(appearance, level)) {
+        appearance = await computeAppearanceForUser(
+          { db, tournament: this.services!.tournament },
+          user.id,
+          level
+        );
+        try {
+          await db.updatePlayer(user.id, { appearance });
+        } catch (err) {
+          console.error("Failed to save appearance on connect:", err);
+        }
       }
     }
 

@@ -2,6 +2,43 @@ import { z } from "zod";
 import { WORLD_ENEMY_TEXTURE_KEYS } from "../../../server/game/shared/enemyRoster";
 
 // ─── Presence (other players list) ───────────────────────────────────────────
+const keeperAppearanceSchema = z
+  .object({
+    sizeTier: z.union([
+      z.literal(1),
+      z.literal(2),
+      z.literal(3),
+      z.literal(4),
+      z.literal(5),
+      z.literal(6),
+    ]),
+    scale: z.number().optional(),
+    collisionScale: z.number().optional(),
+    tint: z.number(),
+    glow: z.number(),
+    archetype: z.enum([
+      "base",
+      "predator",
+      "hunter",
+      "warden",
+      "anomaly",
+      "berserk",
+    ]),
+    accents: z.array(
+      z.enum([
+        "beam",
+        "shield",
+        "haste",
+        "heal",
+        "fury",
+        "warp",
+        "gravity",
+      ])
+    ),
+    dnaSeed: z.number().optional(),
+  })
+  .passthrough();
+
 export const presenceEntrySchema = z.object({
   userId: z.number(),
   nickname: z.string().nullable(),
@@ -19,6 +56,8 @@ export const presenceEntrySchema = z.object({
   huntedExpiresAt: z.number().optional(),
   isHunted: z.boolean().optional(),
   hasPvpQuest: z.boolean().optional(),
+  /** Keeper cosmetics — must not be stripped (Arena3D reads this). */
+  appearance: keeperAppearanceSchema.nullable().optional(),
 });
 export type PresenceEntrySchema = z.infer<typeof presenceEntrySchema>;
 

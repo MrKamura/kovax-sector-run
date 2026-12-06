@@ -17,6 +17,13 @@ import {
 } from "./createSafeZoneMesh";
 import { disposeTextureCache, preloadKnownAssets } from "./textureCache";
 import { inViewRect, viewRectAround } from "./viewBounds";
+import {
+  createGravityVortex,
+  createSkillAura,
+  disposeAuraObject,
+  tickGravityVortex,
+  tickSkillAura,
+} from "./skillAuraMesh";
 import { WORLD_HEIGHT, WORLD_WIDTH } from "../PhaserArena/constants";
 
 /** High + mild tilt keeps the playable map filling the screen (avoids “map off-screen”). */
@@ -92,6 +99,9 @@ export class Arena3DView {
   private safeZones: PooledSafeZone[] = [];
   private beams: PooledBeam[] = [];
   private whips: PooledWhip[] = [];
+  private skillAura: THREE.Group | null = null;
+  private skillAuraId = "";
+  private vortices: { root: THREE.Group; used: boolean }[] = [];
   private labelEls = new Map<string, HTMLDivElement>();
   private hpEls = new Map<string, HTMLDivElement>();
   private proj = new THREE.Vector3();
@@ -281,6 +291,7 @@ export class Arena3DView {
     for (const r of this.rings) r.used = false;
     for (const s of this.safeZones) s.used = false;
     for (const b of this.beams) b.used = false;
+    for (const v of this.vortices) v.used = false;
     for (const w of this.whips) w.used = false;
 
     this.animFrame++;
@@ -342,6 +353,16 @@ export class Arena3DView {
         continue;
       }
       if (!near && ring.kind === "gravityPit") continue;
+      if (ring.kind === "gravityPit") {
+        const vortex = this.acquireVortex();
+        const rad = Math.max(12, ring.radius);
+        vortex.root.scale.setScalar(rad);
+        setObjectPhaserPos(vortex.root, ring.x, ring.y, 2);
+        tickGravityVortex(vortex.root, this.animT);
+        vortex.root.visible = true;
+        vortex.used = true;
+        continue;
+      }
       const slot = this.acquireRing();
       const rad = Math.max(4, ring.radius);
       slot.mesh.scale.set(rad * 2, 1, rad * 2);
@@ -372,6 +393,7 @@ export class Arena3DView {
     for (let wi = 0; wi < frameWhips.length; wi++) {
       this.applyWhip(frameWhips[wi], wi);
     }
+    this.syncSkillAura(f);
 
     for (const e of this.entities) {
       if (!e.used) {
@@ -390,6 +412,9 @@ export class Arena3DView {
     }
     for (const w of this.whips) {
       if (!w.used) w.mesh.visible = false;
+    }
+    for (const v of this.vortices) {
+      if (!v.used) v.root.visible = false;
     }
 
     // HTML overlay layout thrash is a major CPU cost — every other frame is enough.
@@ -661,6 +686,42 @@ export class Arena3DView {
     return slot;
   }
 
+  private acquireVortex(): { root: THREE.Group; used: boolean } {
+    const idle = this.vortices.find((v) => !v.used);
+    if (idle) return idle;
+    const root = createGravityVortex();
+    this.scene.add(root);
+    const slot = { root, used: false };
+    this.vortices.push(slot);
+    return slot;
+  }
+
+  /** Skill cast around the local keeper. Gravity pits use the vortex pool. */
+  private syncSkillAura(frame: ArenaFrameState): void {
+    const aura = frame.skillAura;
+    if (!aura) {
+      if (this.skillAura) this.skillAura.visible = false;
+      return;
+    }
+    if (this.skillAuraId !== aura.skillId) {
+      if (this.skillAura) {
+        this.scene.remove(this.skillAura);
+        disposeAuraObject(this.skillAura);
+        this.skillAura = null;
+      }
+      this.skillAura = createSkillAura(aura.skillId);
+      this.skillAuraId = aura.skillId;
+      if (this.skillAura) {
+        this.skillAura.scale.setScalar(58);
+        this.scene.add(this.skillAura);
+      }
+    }
+    if (!this.skillAura) return;
+    setObjectPhaserPos(this.skillAura, aura.x, aura.y, 10);
+    this.skillAura.visible = true;
+    tickSkillAura(this.skillAura, this.animT);
+  }
+
   /** Continuous thin tentacle ribbon along frame control points. */
   private applyWhip(whip: FrameWhip, index: number): void {
     const raw = whip.points ?? [];
@@ -685,7 +746,7 @@ export class Arena3DView {
     }
     const curve = new THREE.CatmullRomCurve3(ctrl, false, "catmullrom", 0.45);
     // Thin but continuous — visible line, not laser-thick.
-    const radius = Math.max(1.6, (whip.width ?? 3.2) * 0.48);
+    const radius = Math.max(2.4, (whip.width ?? 3.2) * 0.7);
     const geo = new THREE.TubeGeometry(curve, 28, radius, 6, false);
     slot.mesh.geometry.dispose();
     slot.mesh.geometry = geo;
@@ -694,11 +755,11 @@ export class Arena3DView {
     slot.mesh.scale.set(1, 1, 1);
 
     const body = new THREE.Color(whip.color & 0xffffff);
-    const membrane = body.clone().offsetHSL(0.02, -0.04, 0.08);
+    const membrane = body.clone().lerp(new THREE.Color(0xffffff), 0.28);
     slot.material.color.copy(membrane);
-    slot.material.emissive.copy(membrane).multiplyScalar(0.4);
-    slot.material.emissiveIntensity = 0.26;
-    slot.material.opacity = Math.min(0.96, Math.max(0.6, whip.opacity ?? 0.92));
+    slot.material.emissive.copy(body);
+    slot.material.emissiveIntensity = 0.7;
+    slot.material.opacity = Math.min(0.98, Math.max(0.72, whip.opacity ?? 0.94));
     slot.mesh.visible = true;
     slot.used = true;
   }
@@ -748,6 +809,16 @@ export class Arena3DView {
       w.material.dispose();
     }
     this.whips = [];
+    if (this.skillAura) {
+      this.scene.remove(this.skillAura);
+      disposeAuraObject(this.skillAura);
+      this.skillAura = null;
+    }
+    for (const v of this.vortices) {
+      this.scene.remove(v.root);
+      disposeAuraObject(v.root);
+    }
+    this.vortices = [];
     if (this.edges) {
       this.scene.remove(this.edges);
       this.edges.geometry.dispose();

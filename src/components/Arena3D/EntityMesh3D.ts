@@ -547,7 +547,7 @@ export class EntityMesh3D {
             : isEnemy
               ? 1.6
               : isKeeper
-                ? 1.15
+                ? 1.55
                 : 1);
     let lift = 12;
     if (this.kind === "asteroid") lift = 22;

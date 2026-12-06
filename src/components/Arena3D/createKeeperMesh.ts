@@ -2,10 +2,11 @@ import * as THREE from "three";
 import type {
   KeeperAccent,
   KeeperArchetype,
+  KeeperSizeTier,
 } from "../../../server/game/shared/keeperAppearance";
 
 export type KeeperMeshAppearance = {
-  sizeTier: 1 | 2 | 3 | 4 | 5;
+  sizeTier: KeeperSizeTier;
   tint: number;
   glow: number;
   archetype: KeeperArchetype;
@@ -47,12 +48,15 @@ export function keeperAppearanceKey(a: KeeperMeshAppearance): string {
 }
 
 /**
- * Procedural life-form keeper (unit-ish, head forward +Z, tail −Z).
- * Tier 1 = embryo (head, eye, wagging tail). Higher tiers grow body, tentacles, glow.
+ * One alien organism, head forward +Z. The cyst unfolds:
+ * cyst → sprout → crown → spindle → relic. Tier 6 ruptures into a rift.
  * `dnaSeed` biases proportions so each player looks distinct.
  */
 export function createKeeperMesh(opts: KeeperMeshOpts): THREE.Group {
   const app = opts.appearance ?? DEFAULT_APP;
+  if (app.sizeTier >= 6) {
+    return createMonsterKeeperMesh(opts);
+  }
   const hostile = !!opts.hostile;
   const seed = app.dnaSeed ?? 1;
   const tier = app.sizeTier;
@@ -88,127 +92,565 @@ export function createKeeperMesh(opts: KeeperMeshOpts): THREE.Group {
   });
   mats.push(softMat);
 
-  const growth = 0.82 + (tier - 1) * 0.28;
+  const ctx: BodyCtx = {
+    root,
+    anim,
+    mats,
+    bodyMat,
+    softMat,
+    seed,
+    eyeHue,
+  };
+  const anchor =
+    tier <= 1
+      ? buildCyst(ctx)
+      : tier === 2
+        ? buildSprout(ctx)
+        : tier === 3
+          ? buildCrown(ctx)
+          : tier === 4
+            ? buildSpindle(ctx)
+            : buildRelic(ctx);
+
+  const growth = tier <= 1 ? 0.85 : tier === 2 ? 1.15 : tier === 3 ? 1.25 : tier === 4 ? 1.2 : 1.45;
   root.scale.setScalar(growth);
 
-  const headRx = 0.22 + dna(seed, 4) * 0.08 + tier * 0.035;
-  const headRy = 0.16 + dna(seed, 5) * 0.05 + tier * 0.02;
-  const headRz = 0.28 + dna(seed, 6) * 0.1 + tier * 0.04;
-
-  const head = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), bodyMat);
-  head.scale.set(headRx, headRy, headRz);
-  head.position.y = 0.22 + tier * 0.04;
-  root.add(head);
-
-  // Eye on top so the tilted camera reads it.
-  const eyeR = 0.07 + dna(seed, 7) * 0.03 + tier * 0.008;
-  const eyeMat = new THREE.MeshBasicMaterial({ color: eyeHue });
-  mats.push(eyeMat);
-  const eye = new THREE.Mesh(new THREE.SphereGeometry(eyeR, 10, 8), eyeMat);
-  eye.position.set(
-    (dna(seed, 8) - 0.5) * 0.04,
-    head.position.y + headRy * 0.72,
-    headRz * 0.35
+  attachArchetypeSilhouette(
+    root,
+    anim,
+    app.archetype,
+    seed,
+    bodyMat,
+    anchor.rx,
+    anchor.rz,
+    anchor.y,
+    anchor.z ?? 0
   );
-  root.add(eye);
+  attachAccents(root, anim, app, bodyColor, anchor.rx, anchor.y, mats, anchor.z ?? 0);
+  return root;
+}
+
+type BodyCtx = {
+  root: THREE.Group;
+  anim: KeeperAnim;
+  mats: THREE.Material[];
+  bodyMat: THREE.Material;
+  softMat: THREE.Material;
+  seed: number;
+  eyeHue: THREE.Color;
+};
+
+type Anchor = { rx: number; rz: number; y: number; z?: number };
+
+function addEye(
+  ctx: BodyCtx,
+  r: number,
+  x: number,
+  y: number,
+  z: number
+): void {
+  const eyeMat = new THREE.MeshBasicMaterial({ color: ctx.eyeHue });
+  ctx.mats.push(eyeMat);
+  const eye = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), eyeMat);
+  eye.position.set(x, y, z);
+  ctx.root.add(eye);
   const pupil = new THREE.Mesh(
-    new THREE.SphereGeometry(eyeR * 0.42, 8, 6),
+    new THREE.SphereGeometry(r * 0.42, 6, 6),
     new THREE.MeshBasicMaterial({ color: 0x0a0c12 })
   );
-  mats.push(pupil.material as THREE.Material);
-  pupil.position.copy(eye.position);
-  pupil.position.y += eyeR * 0.15;
-  pupil.position.z += eyeR * 0.45;
-  root.add(pupil);
+  ctx.mats.push(pupil.material as THREE.Material);
+  pupil.position.set(x, y + r * 0.1, z + r * 0.35);
+  ctx.root.add(pupil);
+}
 
-  // Segmented tail trailing −Z. Segment count from DNA (5–8).
-  const segCount = 5 + Math.floor(dna(seed, 9) * 4);
-  const tailLen = 0.16 + dna(seed, 10) * 0.06;
-  let parent: THREE.Object3D = root;
-  let zCursor = -headRz * 0.85;
-  for (let i = 0; i < segCount; i++) {
-    const t = i / Math.max(1, segCount - 1);
-    const r = (0.09 - t * 0.055) * (0.85 + dna(seed, 11 + i) * 0.3);
-    const seg = new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), softMat);
-    seg.scale.set(r * 1.15, r * 0.75, tailLen * (1.15 - t * 0.35));
-    const holder = new THREE.Group();
-    if (i === 0) {
-      holder.position.set(0, head.position.y * 0.65, zCursor);
-    } else {
-      holder.position.set(0, 0, -tailLen * 0.95);
-    }
-    seg.position.set(0, 0, -tailLen * 0.35);
-    holder.add(seg);
-    parent.add(holder);
-    anim.tail.push(holder);
-    parent = holder;
-    zCursor -= tailLen;
-  }
+function addCrystal(
+  ctx: BodyCtx,
+  r: number,
+  x: number,
+  y: number,
+  z: number,
+  mat: THREE.Material = ctx.bodyMat
+): THREE.Mesh {
+  const mesh = new THREE.Mesh(new THREE.IcosahedronGeometry(r, 0), mat);
+  mesh.scale.set(1, 0.62, 1);
+  mesh.position.set(x, y, z);
+  ctx.root.add(mesh);
+  return mesh;
+}
 
-  // Mid evolution: fins. Late: tentacles.
-  if (tier >= 2) {
-    const finCount = tier >= 4 ? 0 : 2;
-    for (let i = 0; i < finCount; i++) {
-      const side = i === 0 ? -1 : 1;
-      const fin = new THREE.Mesh(
-        new THREE.ConeGeometry(0.06 + tier * 0.01, 0.28 + tier * 0.04, 5),
-        softMat
+/** Round hull along an XZ curve. Up stays world +Y so the back doesn't twist. */
+function hullGeometry(points: THREE.Vector3[], radiusAt: (t: number) => number): THREE.BufferGeometry {
+  const curve = new THREE.CatmullRomCurve3(points, false, "catmullrom", 0.2);
+  const seg = 40;
+  const rad = 8;
+  const up = new THREE.Vector3(0, 1, 0);
+  const positions: number[] = [];
+  const indices: number[] = [];
+  for (let i = 0; i <= seg; i++) {
+    const t = i / seg;
+    const p = curve.getPointAt(t);
+    const tan = curve.getTangentAt(t).normalize();
+    const side = new THREE.Vector3().crossVectors(up, tan);
+    if (side.lengthSq() < 1e-8) side.set(1, 0, 0);
+    side.normalize();
+    const lift = new THREE.Vector3().crossVectors(tan, side).normalize();
+    const r = radiusAt(t);
+    for (let j = 0; j <= rad; j++) {
+      const a = (j / rad) * Math.PI * 2;
+      const c = Math.cos(a);
+      const s = Math.sin(a);
+      positions.push(
+        p.x + side.x * c * r + lift.x * s * r * 0.7,
+        p.y + side.y * c * r + lift.y * s * r * 0.7,
+        p.z + side.z * c * r + lift.z * s * r * 0.7
       );
-      fin.rotation.z = side * (Math.PI / 2.4);
-      fin.position.set(side * (headRx + 0.08), head.position.y, -0.02);
-      root.add(fin);
+    }
+  }
+  for (let i = 0; i < seg; i++) {
+    for (let j = 0; j < rad; j++) {
+      const a = i * (rad + 1) + j;
+      const b = a + rad + 1;
+      indices.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  return geo;
+}
+
+/** Tier 1 — sealed cyst. Six buds sit on the membrane; later they open. */
+function buildCyst(ctx: BodyCtx): Anchor {
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: 0xb7fff2,
+    transparent: true,
+    opacity: 0.4,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  ctx.mats.push(ringMat);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.018, 8, 28), ringMat);
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = 0.09;
+  ctx.root.add(ring);
+  addCrystal(ctx, 0.17, 0, 0.12, 0);
+  const heart = new THREE.Mesh(new THREE.OctahedronGeometry(0.055, 0), ctx.softMat);
+  heart.position.set(0, 0.18, 0.02);
+  ctx.root.add(heart);
+  addEye(ctx, 0.05, 0, 0.24, 0.02);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + dna(ctx.seed, 11);
+    const bud = new THREE.Mesh(new THREE.OctahedronGeometry(0.045, 0), ctx.softMat);
+    bud.scale.set(0.65, 0.35, 1.1);
+    bud.position.set(Math.sin(a) * 0.26, 0.1, Math.cos(a) * 0.26);
+    bud.rotation.y = a;
+    ctx.root.add(bud);
+    const filament = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.003, 0.12, 4), ctx.softMat);
+    filament.position.set(Math.sin(a) * 0.36, 0.08, Math.cos(a) * 0.36);
+    filament.rotation.z = Math.sin(a) * 1.05;
+    filament.rotation.x = Math.cos(a) * 1.05;
+    ctx.root.add(filament);
+    ctx.anim.tentacles.push(filament);
+  }
+  return { rx: 0.38, rz: 0.38, y: 0.14 };
+}
+
+/** Tier 2 — the cyst cracks forward: one crystal bud, two membrane ribbons. */
+function buildSprout(ctx: BodyCtx): Anchor {
+  addCrystal(ctx, 0.14, 0, 0.12, -0.04);
+  const bud = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), ctx.softMat);
+  bud.scale.set(0.5, 0.38, 1.7);
+  bud.position.set(0, 0.13, 0.32);
+  ctx.root.add(bud);
+  addEye(ctx, 0.04, 0, 0.2, 0.26);
+  for (const side of [-1, 1] as const) {
+    const ribbon = new THREE.Group();
+    ribbon.position.set(side * 0.08, 0.09, -0.12);
+    for (let i = 0; i < 5; i++) {
+      const bit = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.016, 0.14), ctx.softMat);
+      bit.position.set(side * i * 0.05, 0, -i * 0.13);
+      bit.rotation.y = side * i * 0.2;
+      ribbon.add(bit);
+    }
+    ctx.root.add(ribbon);
+    ctx.anim.tail.push(ribbon);
+  }
+  return { rx: 0.26, rz: 0.34, y: 0.14, z: 0.3 };
+}
+
+/** Tier 3 — the buds become a radial crown around the same crystal. */
+function buildCrown(ctx: BodyCtx): Anchor {
+  addCrystal(ctx, 0.15, 0, 0.14, 0);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    const petal = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.12, 0),
+      i % 2 === 0 ? ctx.bodyMat : ctx.softMat
+    );
+    petal.scale.set(0.4, 0.26, 1.45);
+    petal.position.set(Math.sin(a) * 0.36, 0.12, Math.cos(a) * 0.36);
+    petal.rotation.y = a;
+    ctx.root.add(petal);
+    if (Math.cos(a) > 0.2) {
+      addEye(ctx, 0.03, Math.sin(a) * 0.34, 0.22, Math.cos(a) * 0.34);
+    }
+    const gap = a + Math.PI / 6;
+    const filament = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.004, 0.2, 4), ctx.softMat);
+    filament.position.set(Math.sin(gap) * 0.46, 0.1, Math.cos(gap) * 0.46);
+    filament.rotation.z = Math.sin(gap) * 1.15;
+    filament.rotation.x = Math.cos(gap) * 0.7;
+    ctx.root.add(filament);
+    ctx.anim.tentacles.push(filament);
+  }
+  return { rx: 0.5, rz: 0.5, y: 0.14 };
+}
+
+/**
+ * Tiers 4–5 — the crown stretches into a spindle. The relic is that same hull, cracked.
+ */
+function buildAxisBody(ctx: BodyCtx, cracked: boolean): Anchor {
+  const sway = 0.85 + dna(ctx.seed, 7) * 0.3;
+  const spine: THREE.Vector3[] = [];
+  const knots = 6;
+  const length = cracked ? 1.55 : 1.35;
+  const z0 = 0.48;
+  for (let i = 0; i < knots; i++) {
+    const t = i / (knots - 1);
+    const a = t * Math.PI * (cracked ? 1.6 : 1.15) + dna(ctx.seed, 9);
+    spine.push(
+      new THREE.Vector3(
+        Math.sin(a) * 0.035 * sway * (cracked ? 1.4 : 1),
+        0.15 - t * 0.04,
+        z0 - t * length
+      )
+    );
+  }
+  const curve = new THREE.CatmullRomCurve3(spine, false, "catmullrom", 0.2);
+  const radiusAt = (t: number) => 0.045 + Math.sin(t * Math.PI) * (cracked ? 0.13 : 0.1);
+  ctx.root.add(new THREE.Mesh(hullGeometry(spine, radiusAt), ctx.bodyMat));
+
+  for (let i = 1; i <= 4; i++) {
+    const t = i / 5;
+    const p = curve.getPointAt(t);
+    const tan = curve.getTangentAt(t).normalize();
+    const rib = new THREE.Mesh(
+      new THREE.TorusGeometry(radiusAt(t) + 0.025, 0.012, 6, 16),
+      ctx.softMat
+    );
+    rib.position.copy(p);
+    rib.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), tan);
+    ctx.root.add(rib);
+  }
+
+  const prow = curve.getPointAt(0);
+  const crystal = new THREE.Mesh(new THREE.OctahedronGeometry(cracked ? 0.16 : 0.13, 0), ctx.softMat);
+  crystal.scale.set(0.7, 0.45, 1.7);
+  crystal.position.set(prow.x, prow.y, prow.z + 0.16);
+  ctx.root.add(crystal);
+
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 2 + 0.4;
+    const petal = new THREE.Mesh(new THREE.OctahedronGeometry(0.07, 0), ctx.softMat);
+    petal.scale.set(0.4, 0.24, 1.15);
+    petal.position.set(prow.x + Math.sin(a) * 0.16, prow.y, prow.z - 0.02);
+    petal.rotation.y = a;
+    ctx.root.add(petal);
+  }
+
+  const eyeAt = curve.getPointAt(0.2);
+  addEye(ctx, 0.032, eyeAt.x, eyeAt.y + 0.1, eyeAt.z + 0.02);
+  addEye(ctx, 0.024, eyeAt.x - 0.07, eyeAt.y + 0.06, eyeAt.z - 0.02);
+  addEye(ctx, 0.024, eyeAt.x + 0.07, eyeAt.y + 0.06, eyeAt.z - 0.02);
+
+  if (cracked) {
+    for (let i = 0; i < 5; i++) {
+      const t = 0.24 + i * 0.12;
+      const p = curve.getPointAt(Math.min(0.96, t));
+      const side = i % 2 === 0 ? 1 : -1;
+      const plate = new THREE.Mesh(new THREE.OctahedronGeometry(0.07, 0), ctx.bodyMat);
+      plate.scale.set(0.5, 0.28, 1.15);
+      plate.position.set(
+        p.x + side * (0.2 + dna(ctx.seed, 20 + i) * 0.05),
+        p.y + 0.06,
+        p.z
+      );
+      plate.rotation.y = side * 0.7;
+      ctx.root.add(plate);
+    }
+    const second = curve.getPointAt(0.55);
+    addCrystal(ctx, 0.08, second.x + 0.18, second.y + 0.06, second.z, ctx.softMat);
+    addEye(ctx, 0.022, second.x + 0.18, second.y + 0.16, second.z);
+    for (let i = 0; i < 3; i++) {
+      const t = 0.32 + i * 0.16;
+      const p = curve.getPointAt(t);
+      const side = i === 1 ? -1 : 1;
+      const hook = new THREE.Group();
+      hook.position.set(p.x + side * 0.18, p.y + 0.02, p.z);
+      const upper = new THREE.Mesh(new THREE.CapsuleGeometry(0.014, 0.16, 2, 5), ctx.softMat);
+      upper.rotation.z = side * 1.0;
+      hook.add(upper);
+      const tip = new THREE.Mesh(new THREE.CapsuleGeometry(0.01, 0.12, 2, 5), ctx.bodyMat);
+      tip.position.set(side * 0.12, 0.05, -0.02);
+      tip.rotation.z = side * -0.35;
+      hook.add(tip);
+      ctx.root.add(hook);
+      ctx.anim.tentacles.push(hook);
     }
   }
 
-  const tentacleBase = tier <= 2 ? 0 : tier === 3 ? 2 : tier === 4 ? 3 : 5;
-  const tentacleCount = Math.min(
-    7,
-    tentacleBase + (dna(seed, 20) > 0.62 ? 1 : 0) + (app.accents.includes("gravity") ? 1 : 0)
+  const tip = curve.getPointAt(1);
+  const before = curve.getPointAt(0.92);
+  const tail = new THREE.Group();
+  tail.position.copy(tip);
+  tail.rotation.y = Math.atan2(tip.x - before.x, tip.z - before.z);
+  const strand = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.004, 0.32, 5), ctx.softMat);
+  strand.rotation.x = -Math.PI / 2;
+  strand.position.z = -0.14;
+  tail.add(strand);
+  ctx.root.add(tail);
+  ctx.anim.tail.push(tail);
+
+  return { rx: 0.24, rz: 0.2, y: 0.16, z: prow.z + 0.14 };
+}
+
+function buildSpindle(ctx: BodyCtx): Anchor {
+  return buildAxisBody(ctx, false);
+}
+
+function buildRelic(ctx: BodyCtx): Anchor {
+  return buildAxisBody(ctx, true);
+}
+
+/**
+ * Max level: the relic ruptures. Two crystals, a void aperture, orbiting shards.
+ * Still cosmetics-only; same facing (+Z) and tickKeeperMesh hooks.
+ */
+function createMonsterKeeperMesh(opts: KeeperMeshOpts): THREE.Group {
+  const app = opts.appearance ?? DEFAULT_APP;
+  const hostile = !!opts.hostile;
+  const seed = app.dnaSeed ?? 1;
+  const root = new THREE.Group();
+  const mats: THREE.Material[] = [];
+  const anim: KeeperAnim = {
+    tail: [],
+    tentacles: [],
+    glowShell: null,
+    mats,
+    speed: 0,
+  };
+  root.userData.keeperAnim = anim;
+  root.userData.keeperKey = keeperAppearanceKey(app);
+  root.userData.isMonster = true;
+
+  const tintHex =
+    app.tint === 0xffffff ? (hostile ? 0xaa3344 : 0xff6b4a) : app.tint;
+  const bodyColor = new THREE.Color(tintHex);
+  bodyColor.offsetHSL((dna(seed, 1) - 0.5) * 0.05, 0.12, hostile ? -0.28 : -0.18);
+  const plate = bodyColor.clone().offsetHSL(-0.02, 0.08, -0.12);
+  const mawColor = new THREE.Color(0x1a0608);
+  const eyeHue = new THREE.Color(hostile ? 0xff2200 : 0xffee66);
+  eyeHue.offsetHSL((dna(seed, 3) - 0.5) * 0.12, 0.1, 0);
+
+  const bodyMat = new THREE.MeshLambertMaterial({
+    color: bodyColor,
+    emissive: bodyColor.clone().multiplyScalar(0.45),
+    emissiveIntensity: 0.55 + app.glow * 0.35,
+  });
+  mats.push(bodyMat);
+  const plateMat = new THREE.MeshLambertMaterial({
+    color: plate,
+    emissive: plate.clone().multiplyScalar(0.2),
+    emissiveIntensity: 0.3,
+  });
+  mats.push(plateMat);
+  const mawMat = new THREE.MeshLambertMaterial({
+    color: mawColor,
+    emissive: new THREE.Color(0x440000),
+    emissiveIntensity: 0.35,
+  });
+  mats.push(mawMat);
+
+  root.scale.setScalar(1.65 + dna(seed, 40) * 0.1);
+
+  // The relic's crystal, split in two, with a void aperture between the halves.
+  const carapaceRx = 0.46;
+  const carapaceRz = 0.42;
+  const coreA = new THREE.Mesh(new THREE.IcosahedronGeometry(0.26, 0), bodyMat);
+  coreA.scale.set(1, 0.58, 1.05);
+  coreA.position.set(-0.28, 0.14, 0.14);
+  root.add(coreA);
+  const coreB = new THREE.Mesh(new THREE.IcosahedronGeometry(0.16, 0), plateMat);
+  coreB.scale.set(1, 0.55, 0.95);
+  coreB.position.set(0.32, 0.12, -0.3);
+  root.add(coreB);
+
+  const aperture = new THREE.Mesh(new THREE.CircleGeometry(0.15, 22), mawMat);
+  aperture.rotation.x = -Math.PI / 2;
+  aperture.position.set(0.04, 0.17, -0.02);
+  root.add(aperture);
+  const apertureRing = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.022, 8, 28), plateMat);
+  apertureRing.rotation.x = Math.PI / 2;
+  apertureRing.position.set(0.04, 0.17, -0.02);
+  root.add(apertureRing);
+
+  const fragment = new THREE.Mesh(new THREE.CapsuleGeometry(0.07, 0.34, 3, 8), bodyMat);
+  fragment.rotation.x = Math.PI / 2.3;
+  fragment.rotation.z = 0.45;
+  fragment.position.set(-0.02, 0.1, 0.32);
+  root.add(fragment);
+
+  const eyeMat = new THREE.MeshBasicMaterial({ color: eyeHue });
+  mats.push(eyeMat);
+  const pupils = new THREE.MeshBasicMaterial({ color: 0x050308 });
+  mats.push(pupils);
+  const eyeSpots: Array<[number, number, number, number]> = [
+    [-0.28, 0.3, 0.24, 0.05],
+    [-0.38, 0.24, 0.1, 0.036],
+    [-0.18, 0.24, 0.08, 0.036],
+    [0.32, 0.24, -0.2, 0.034],
+  ];
+  for (const [ex, ey, ez, r] of eyeSpots) {
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), eyeMat);
+    eye.position.set(ex, ey, ez);
+    root.add(eye);
+    const pupil = new THREE.Mesh(new THREE.SphereGeometry(r * 0.4, 6, 6), pupils);
+    pupil.position.set(ex, ey + r * 0.08, ez + r * 0.45);
+    root.add(pupil);
+  }
+
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2 + dna(seed, 30 + i);
+    const shard = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.055 + dna(seed, 40 + i) * 0.03, 0),
+      plateMat
+    );
+    shard.position.set(
+      Math.cos(a) * (0.38 + dna(seed, 48 + i) * 0.08),
+      0.16 + dna(seed, 55 + i) * 0.08,
+      Math.sin(a) * 0.32
+    );
+    shard.rotation.set(dna(seed, 60 + i), a, 0);
+    root.add(shard);
+    anim.tentacles.push(shard);
+  }
+
+  const membraneMat = new THREE.MeshBasicMaterial({
+    color: bodyColor,
+    transparent: true,
+    opacity: 0.42,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  mats.push(membraneMat);
+  const sheets: Array<Array<[number, number]>> = [
+    [[0, 0], [0.42, 0.06], [0.16, -0.34], [-0.08, -0.1]],
+    [[0, 0], [-0.26, -0.04], [-0.08, -0.3], [0.1, -0.08]],
+  ];
+  sheets.forEach((pts, index) => {
+    const shape = new THREE.Shape();
+    shape.moveTo(pts[0][0], pts[0][1]);
+    for (let i = 1; i < pts.length; i++) shape.lineTo(pts[i][0], pts[i][1]);
+    shape.closePath();
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: 0.02, bevelEnabled: false });
+    geo.rotateX(-Math.PI / 2);
+    const mesh = new THREE.Mesh(geo, membraneMat);
+    mesh.position.set(index === 0 ? -0.22 : 0.26, 0.14, index === 0 ? 0.02 : -0.22);
+    mesh.rotation.y = index === 0 ? 0.35 : -0.9;
+    root.add(mesh);
+  });
+  attachAccents(root, anim, app, bodyColor, carapaceRx, 0.1, mats);
+
+  attachArchetypeSilhouette(
+    root,
+    anim,
+    app.archetype,
+    seed,
+    bodyMat,
+    carapaceRx,
+    carapaceRz,
+    0.12
   );
-  for (let i = 0; i < tentacleCount; i++) {
-    const a = (i / Math.max(1, tentacleCount)) * Math.PI * 2 + dna(seed, 21 + i);
-    const len = 0.35 + dna(seed, 30 + i) * 0.25 + (tier - 3) * 0.08;
-    const tent = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.012, 0.028 + tier * 0.004, len, 5),
-      bodyMat
-    );
-    tent.position.set(
-      Math.cos(a) * (headRx * 0.7),
-      head.position.y * 0.4,
-      Math.sin(a) * (headRz * 0.35)
-    );
-    tent.rotation.z = Math.cos(a) * 0.9;
-    tent.rotation.x = Math.sin(a) * 0.6;
-    // Pivot at the base: shift geometry up so rotation swings the tip.
-    tent.geometry.translate(0, -len * 0.45, 0);
-    root.add(tent);
-    anim.tentacles.push(tent);
-  }
-
-  attachAccents(root, anim, app, bodyColor, headRx, head.position.y, mats);
-
-  if (app.glow > 0.05 || tier >= 3) {
-    const glowMat = new THREE.MeshBasicMaterial({
-      color: bodyColor,
-      transparent: true,
-      opacity: 0.08 + app.glow * 0.18,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-      side: THREE.BackSide,
-    });
-    mats.push(glowMat);
-    const shell = new THREE.Mesh(
-      new THREE.SphereGeometry(Math.max(headRx, headRz) * (1.35 + tier * 0.08), 14, 10),
-      glowMat
-    );
-    shell.position.y = head.position.y;
-    root.add(shell);
-    anim.glowShell = shell;
-  }
 
   return root;
 }
 
+/** Archetype changes the outline, not only the tint. */
+function attachArchetypeSilhouette(
+  root: THREE.Group,
+  anim: KeeperAnim,
+  archetype: KeeperArchetype,
+  seed: number,
+  bodyMat: THREE.Material,
+  headRx: number,
+  headRz: number,
+  headY: number,
+  headZ = 0
+): void {
+  if (archetype === "predator") {
+    for (const side of [-1, 1] as const) {
+      const fang = new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.16, 4), bodyMat);
+      fang.rotation.x = Math.PI / 2.3;
+      fang.position.set(side * 0.08, headY, headZ + headRz * 0.95);
+      root.add(fang);
+    }
+  } else if (archetype === "hunter") {
+    const sail = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.02, headRz * 1.6), bodyMat);
+    sail.position.set(0, headY + 0.08, headZ - headRz * 0.15);
+    root.add(sail);
+  } else if (archetype === "warden") {
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0x7ec8ff,
+      transparent: true,
+      opacity: 0.45,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    anim.mats.push(mat);
+    for (const side of [-1, 1] as const) {
+      const plate = new THREE.Mesh(new THREE.CircleGeometry(headRx * 0.7, 6), mat);
+      plate.rotation.y = side * Math.PI / 2;
+      plate.position.set(side * (headRx + 0.08), headY, headZ);
+      root.add(plate);
+    }
+  } else if (archetype === "anomaly") {
+    const mat = new THREE.MeshBasicMaterial({ color: 0xd7a4ff });
+    anim.mats.push(mat);
+    for (let i = 0; i < 3; i++) {
+      const orb = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), mat);
+      const a = (i / 3) * Math.PI * 2 + dna(seed, 55);
+      orb.position.set(Math.cos(a) * (headRx + 0.16), headY + 0.12, headZ + Math.sin(a) * 0.12);
+      root.add(orb);
+      anim.tentacles.push(orb);
+    }
+  } else if (archetype === "berserk") {
+    for (let i = 0; i < 6; i++) {
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.035, 0.2, 4), bodyMat);
+      const a = (i / 6) * Math.PI * 2;
+      spike.position.set(Math.cos(a) * headRx * 0.7, headY + 0.12, headZ + Math.sin(a) * headRz * 0.35);
+      root.add(spike);
+    }
+  }
+}
+
+function accentMat(color: number, opacity = 1): THREE.Material {
+  if (opacity < 1) {
+    return new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+  }
+  return new THREE.MeshLambertMaterial({
+    color,
+    emissive: color,
+    emissiveIntensity: 0.45,
+  });
+}
+
+/** Skill motifs on the body: crystals and ribbons, not flat planks. */
 function attachAccents(
   root: THREE.Group,
   anim: KeeperAnim,
@@ -216,74 +658,97 @@ function attachAccents(
   color: THREE.Color,
   headRx: number,
   headY: number,
-  mats: THREE.Material[]
+  mats: THREE.Material[],
+  headZ = 0
 ): void {
   const bright = color.clone().lerp(new THREE.Color(0xffffff), 0.35);
+  const r = Math.max(0.22, headRx);
   for (const accent of app.accents) {
-    if (accent === "shield" || accent === "gravity") {
-      const ringMat = new THREE.MeshBasicMaterial({
-        color: accent === "gravity" ? 0x9b59b6 : bright,
-        transparent: true,
-        opacity: 0.55,
-        side: THREE.DoubleSide,
-        depthWrite: false,
-      });
-      mats.push(ringMat);
-      const ring = new THREE.Mesh(
-        new THREE.TorusGeometry(headRx * (accent === "gravity" ? 1.7 : 1.35), 0.015, 6, 20),
-        ringMat
-      );
+    if (accent === "shield") {
+      const mat = accentMat(bright.getHex(), 0.7);
+      mats.push(mat);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(r * 1.25, 0.018, 6, 24), mat);
       ring.rotation.x = Math.PI / 2;
-      ring.position.y = headY;
+      ring.position.set(0, headY, headZ);
       root.add(ring);
       anim.tentacles.push(ring);
-    } else if (accent === "fury") {
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.045, 0), mat);
+        gem.position.set(Math.sin(a) * r * 1.25, headY + 0.04, headZ + Math.cos(a) * r * 1.25);
+        root.add(gem);
+        anim.tentacles.push(gem);
+      }
+    } else if (accent === "gravity") {
+      const mat = accentMat(0x9b59b6, 0.75);
+      mats.push(mat);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(r * 1.45, 0.012, 6, 24), mat);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(0, headY, headZ);
+      root.add(ring);
       for (let i = 0; i < 3; i++) {
-        const spike = new THREE.Mesh(
-          new THREE.ConeGeometry(0.03, 0.22, 4),
-          new THREE.MeshLambertMaterial({ color: 0xff5533, emissive: 0x661100, emissiveIntensity: 0.4 })
-        );
-        mats.push(spike.material as THREE.Material);
         const a = (i / 3) * Math.PI * 2;
-        spike.position.set(Math.cos(a) * headRx * 0.5, headY + 0.12, Math.sin(a) * 0.08);
-        root.add(spike);
+        const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.05, 0), mat);
+        shard.position.set(Math.sin(a) * r * 1.15, headY + 0.08, headZ + Math.cos(a) * r * 0.4);
+        root.add(shard);
+        anim.tentacles.push(shard);
+      }
+    } else if (accent === "fury") {
+      const mat = accentMat(0xff5533);
+      mats.push(mat);
+      for (let i = 0; i < 5; i++) {
+        const a = (i / 5) * Math.PI * 2;
+        const shard = new THREE.Mesh(new THREE.OctahedronGeometry(0.055, 0), mat);
+        shard.scale.set(0.55, 0.9, 0.55);
+        shard.position.set(Math.sin(a) * r * 0.7, headY + 0.16, headZ + Math.cos(a) * r * 0.7);
+        root.add(shard);
+        anim.tentacles.push(shard);
       }
     } else if (accent === "warp") {
-      const hazeMat = new THREE.MeshBasicMaterial({
-        color: 0xb07cff,
-        transparent: true,
-        opacity: 0.16,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-      });
-      mats.push(hazeMat);
-      const haze = new THREE.Mesh(new THREE.SphereGeometry(headRx * 1.8, 12, 8), hazeMat);
-      haze.position.y = headY;
-      root.add(haze);
-      anim.glowShell = anim.glowShell ?? haze;
+      const mat = accentMat(0xb07cff, 0.65);
+      mats.push(mat);
+      for (const tilt of [-0.7, 0.7]) {
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(r * 0.85, 0.012, 6, 20), mat);
+        ring.rotation.x = tilt;
+        ring.position.set(0, headY + 0.06, headZ);
+        root.add(ring);
+        anim.tentacles.push(ring);
+      }
     } else if (accent === "heal") {
-      const healMat = new THREE.MeshBasicMaterial({
-        color: 0x5eead4,
-        transparent: true,
-        opacity: 0.2,
-        depthWrite: false,
-        blending: THREE.AdditiveBlending,
-      });
-      mats.push(healMat);
-      const aura = new THREE.Mesh(new THREE.SphereGeometry(headRx * 1.55, 12, 8), healMat);
-      aura.position.y = headY;
-      root.add(aura);
-    } else if (accent === "beam" || accent === "haste") {
-      const finMat = new THREE.MeshLambertMaterial({
-        color: accent === "haste" ? 0xf1c40f : bright,
-        emissive: accent === "haste" ? 0x886600 : bright,
-        emissiveIntensity: 0.25,
-      });
-      mats.push(finMat);
-      for (const side of [-1, 1]) {
-        const fin = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.02, 0.08), finMat);
-        fin.position.set(side * (headRx + 0.12), headY, accent === "haste" ? -0.2 : 0.05);
-        root.add(fin);
+      const mat = accentMat(0x5eead4, 0.8);
+      mats.push(mat);
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(r * 0.9, 0.014, 6, 20), mat);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(0, headY + 0.02, headZ);
+      root.add(ring);
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + 0.4;
+        const gem = new THREE.Mesh(new THREE.OctahedronGeometry(0.04, 0), mat);
+        gem.position.set(Math.sin(a) * r * 0.55, headY + 0.14, headZ + Math.cos(a) * r * 0.55);
+        root.add(gem);
+        anim.tentacles.push(gem);
+      }
+    } else if (accent === "beam") {
+      const mat = accentMat(bright.getHex());
+      mats.push(mat);
+      const lance = new THREE.Mesh(new THREE.OctahedronGeometry(0.09, 0), mat);
+      lance.scale.set(0.4, 0.35, 1.8);
+      lance.position.set(0, headY + 0.04, headZ + r * 0.85);
+      root.add(lance);
+    } else if (accent === "haste") {
+      const mat = accentMat(0xf1c40f);
+      mats.push(mat);
+      for (const side of [-1, 1] as const) {
+        const ribbon = new THREE.Group();
+        ribbon.position.set(side * (r * 0.55), headY + 0.04, headZ - 0.08);
+        for (let i = 0; i < 3; i++) {
+          const bit = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.012, 0.1), mat);
+          bit.position.set(side * i * 0.03, 0, -i * 0.09);
+          bit.rotation.y = side * i * 0.25;
+          ribbon.add(bit);
+        }
+        root.add(ribbon);
+        anim.tentacles.push(ribbon);
       }
     }
   }

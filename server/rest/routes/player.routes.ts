@@ -5,6 +5,11 @@ import { refreshSession } from "../auth";
 import { readJsonBody, sendJson, sessionCookieHeader } from "../http";
 import { DEFAULT_PLAYER, RESOURCE_KEYS, type ResourceKey } from "../../game/shared/gameDefaults";
 import { RECIPES, type RecipeId } from "../../game/shared/recipes";
+import { computeAppearanceForUser } from "../../game/game/appearance.util";
+import {
+  appearanceOutOfSyncWithLevel,
+  parseKeeperAppearance,
+} from "../../game/shared/keeperAppearance";
 
 type Handler = (
   req: IncomingMessage,
@@ -28,6 +33,25 @@ export const handlePlayerGet: Handler = async (req, res, ctx, auth) => {
   }
   // Apply passive regen on periodic player refresh only (not on every action).
   const player = await getOrCreatePlayer(ctx.db, user.id, user.shipChoice, { applyRegen: true });
+
+  // Same appearance path as WS spawn — lobby/preview must match Arena3D.
+  // Recompute when level crossed a tier (esp. max-level monster at 100).
+  const level = player.level ?? 1;
+  let appearance = parseKeeperAppearance(player.appearance);
+  if (!appearance || appearanceOutOfSyncWithLevel(appearance, level)) {
+    appearance = await computeAppearanceForUser(
+      { db: ctx.db, tournament: ctx.tournament },
+      user.id,
+      level
+    );
+    try {
+      await ctx.db.updatePlayer(user.id, { appearance });
+    } catch (err) {
+      console.error("Failed to save appearance on player get:", err);
+    }
+  }
+  player.set("appearance", appearance);
+
   sendJson(
     res,
     200,

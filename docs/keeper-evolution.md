@@ -1,6 +1,6 @@
 # Keeper evolution (visual identity)
 
-Everyone starts as the same **life-form embryo** in Arena3D: an oval head, one eye, and a segmented tail. Look and size evolve from **level**, **mutation skill levels**, and **playstyle**. A stable **`dnaSeed`** (hash of `userId`) biases proportions so two players at the same stage still look different. Cosmetics only — no hidden combat power from appearance.
+Everyone starts as the same sealed **cyst**. Later stages unfold that one organism — ribbons, a crystal crown, a spindle, a cracked relic, then a rift. They are not Earth animals. Lobby preview uses the same mesh + arena camera tilt. Look and size evolve from **level**, **mutation skill levels**, and **playstyle**. A stable **`dnaSeed`** (hash of `userId`) biases proportions so two players at the same stage still look different. Cosmetics only — no hidden combat power from appearance.
 
 ## Phases
 
@@ -11,30 +11,36 @@ Everyone starts as the same **life-form embryo** in Arena3D: an oval head, one e
 | **3** | Archetype from playstyle metrics (mob/PvP kills + skill uses) | done |
 | **4** | Sprite add-ons from accents (shield / spikes / warp / heal / beam / gravity / haste) | done |
 | **5** | Arena3D procedural life-form (embryo → apex) + `dnaSeed` | **done** |
-| **6** | Constructor panel (`KeeperEvolutionPanel`) + lobby with 3D preview | **done** |
+| **6** | Constructor panel (`KeeperEvolutionPanel`) + lobby with 3D preview (same `createKeeperMesh` + DB/API appearance as Arena3D; preview camera is top-down tilt) | **done** |
 | **7** | Auto-evolution on level up + evolution celebration in LevelUpOverlay | **done** |
 | **8** | Developer mode (admin-only evolution constructor) | **done** |
 
 ## Level-up evolution (Phase 7)
 
-When a player levels up, `applyPlayerUpdate` recomputes `keeperAppearance` from the new level. If the level crosses a tier threshold (15, 35, 55, 80), `LevelUpOverlay` shows an evolution celebration with:
-- 🧬 icon and "Эволюция!" header
+When a player levels up, `applyPlayerUpdate` recomputes `keeperAppearance` from the new level. If the level crosses a tier threshold (3, 9, 20, 40, **100**), `LevelUpOverlay` shows an evolution celebration with:
+- 🧬 icon and "Эволюция!" (or ✺ **"Разлом!"** at level 100)
 - 3D preview of the new form (`KeeperPreview3D`)
-- Tier name (Эмбрион / Молодой / Взрослый / Продвинутый / Апекс)
-- Hint about size increase
+- Form name (Циста / Росток / Венец / Веретено / Реликт / **Разлом**)
+- Hint about size increase / the ruptured core
 
 The appearance is automatically synced to the server via `refreshPresenceAppearance` (called in combat handlers on level up).
 
 ## Arena3D life-form (`createKeeperMesh.ts`)
 
-| sizeTier | Form |
-|----------|------|
-| 1 | Embryo: oval head, single eye, long segmented tail that wags harder while moving |
-| 2–3 | Thicker body, side fins, stronger glow |
-| 4 | Larger body, several tentacles, archetype-colored membrane |
-| 5 | Apex silhouette: more tentacles and/or glow; still cosmetic |
+| sizeTier | Level | Form |
+|----------|-------|------|
+| 1 | 1–2 | **Cyst** — sealed crystal, six buds, one eye |
+| 2 | 3–8 | **Sprout** — the cyst cracks: forward crystal, two membrane ribbons |
+| 3 | 9–19 | **Crown** — buds open into a radial crystal crown |
+| 4 | 20–39 | **Spindle** — the crown stretches into a ribbed hull with a prow |
+| 5 | 40–99 | **Relic** — the same spindle, cracked, with a second crystal and hooks |
+| **6** | **100** | **Rift** — the relic splits: two crystals, a void aperture, orbiting shards |
 
-`dnaSeed` changes head aspect, tail length/segment count, eye hue, tentacle bias. Accents attach as rings, spikes, haze, fins (same accent enum as Phase 4). Collision still uses capped `collisionScale`. Local combat FX are **Venom-style whip ribbons** (not eye lasers): tap lashes stretch/retract; `continuous_laser` holds multi-tentacles. Body mesh leans via frame `attackLean`.
+The same nucleus is visible at every stage. Archetype still adds fangs, sail, plates, orbs, or spikes. Color comes from the archetype tint, not a photo wrap.
+
+At max level (`KEEPER_MONSTER_LEVEL` = 100) the keeper **ruptures** into the rift (`createMonsterKeeperMesh`): larger visual scale, stronger glow. Hitbox stays capped (`collisionScale ≤ 1.25`). Stale DB appearances are recomputed on WS connect / `/api/player` when `sizeTier` lags the level.
+
+`dnaSeed` changes head aspect, tail length/segment count, eye hue, tentacle bias. Skill accents are crystals and short ribbons (shield gems, gravity shards, fury embers, warp rings, heal gems, a beam lance, haste trails). Collision still uses capped `collisionScale`. Local combat FX are **Venom-style whip ribbons** plus a cast aura while a skill is active (shield shell, haste streaks, heal motes, fury embers, warp rings, beam core). Gravity pits are a vortex. Body mesh leans via frame `attackLean`.
 
 ```ts
 computeKeeperAppearance(level, skillLevels, playstyle?, userId?) → {

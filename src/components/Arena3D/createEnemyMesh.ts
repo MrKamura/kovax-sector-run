@@ -57,8 +57,12 @@ function lambert(color: number, emissive: number, intensity: number): THREE.Mesh
     color,
     emissive,
     emissiveIntensity: intensity,
-    flatShading: true,
   });
+}
+
+/** Point a +Y primitive along `dir` (unit). */
+function aimUp(mesh: THREE.Object3D, dir: THREE.Vector3): void {
+  mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
 }
 
 /**
@@ -85,192 +89,199 @@ export function createEnemyMesh(
   const s = 0.9 + (seed % 5) * 0.03;
 
   if (shape === "jelly") {
-    // Membrane + hanging tendrils — floating void jelly.
-    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.38 * s, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55), bodyMat);
-    cap.position.y = 0.48;
-    cap.scale.set(1.15, 0.75, 1.15);
+    const cap = new THREE.Mesh(new THREE.SphereGeometry(0.42 * s, 20, 14), bodyMat);
+    cap.scale.set(1.35, 0.38, 1.35);
+    cap.position.y = 0.22;
     root.add(cap);
     anim.bob.push(cap);
-    const core = new THREE.Mesh(new THREE.SphereGeometry(0.18 * s, 10, 8), eyeMat);
-    core.position.y = 0.42;
+    const core = new THREE.Mesh(new THREE.SphereGeometry(0.16 * s, 12, 10), eyeMat);
+    core.position.y = 0.28;
     root.add(core);
     anim.pulse.push(core);
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2 + seed * 0.1;
-      const tendril = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.035, 0.012, 0.42 + (i % 3) * 0.06, 5),
-        accentMat
-      );
-      tendril.position.set(Math.cos(a) * 0.16, 0.18, Math.sin(a) * 0.16);
-      tendril.rotation.z = Math.cos(a) * 0.25;
-      tendril.rotation.x = Math.sin(a) * 0.25;
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2 + seed * 0.05;
+      const len = 0.34 + (i % 3) * 0.06;
+      const tendril = new THREE.Mesh(new THREE.CapsuleGeometry(0.02, len, 2, 5), accentMat);
+      const dir = new THREE.Vector3(Math.cos(a), -0.15, Math.sin(a));
+      tendril.position.set(Math.cos(a) * 0.48, 0.16, Math.sin(a) * 0.48);
+      aimUp(tendril, dir);
       root.add(tendril);
       anim.bob.push(tendril);
     }
   } else if (shape === "spore") {
-    // Cluster of floating amoeba blobs — no limbs.
-    const main = new THREE.Mesh(new THREE.IcosahedronGeometry(0.32 * s, 1), bodyMat);
-    main.position.y = 0.4;
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.36 * s, 0.025, 6, 20), accentMat);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.2;
+    root.add(ring);
+    const main = new THREE.Mesh(new THREE.IcosahedronGeometry(0.22 * s, 0), bodyMat);
+    main.scale.y = 0.6;
+    main.position.y = 0.24;
     root.add(main);
     anim.bob.push(main);
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2;
-      const lobe = new THREE.Mesh(new THREE.SphereGeometry(0.14 + (i % 2) * 0.03, 10, 8), accentMat);
-      lobe.position.set(Math.cos(a) * 0.28, 0.36 + (i % 2) * 0.08, Math.sin(a) * 0.28);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      const lobe = new THREE.Mesh(new THREE.IcosahedronGeometry(0.09, 0), i % 2 === 0 ? accentMat : bodyMat);
+      lobe.position.set(Math.cos(a) * 0.36, 0.22, Math.sin(a) * 0.36);
       root.add(lobe);
       anim.bob.push(lobe);
     }
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.07, 8, 6), eyeMat);
-    eye.position.set(0, 0.52, 0.28);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), eyeMat);
+    eye.position.set(0, 0.34, 0.08);
     root.add(eye);
+    anim.pulse.push(eye);
   } else if (shape === "suit") {
-    // Sealed EVA pod / spacesuit torso — helmet + thrusters, no arms/legs.
-    const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.22 * s, 0.28 * s, 6, 10), hullMat);
-    torso.position.y = 0.4;
-    root.add(torso);
-    anim.bob.push(torso);
-    const helm = new THREE.Mesh(new THREE.SphereGeometry(0.2 * s, 12, 10), bodyMat);
-    helm.position.y = 0.72;
-    root.add(helm);
-    const visor = new THREE.Mesh(
-      new THREE.SphereGeometry(0.14, 10, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
-      eyeMat
-    );
-    visor.position.set(0, 0.72, 0.1);
-    visor.rotation.x = Math.PI / 2;
+    const deck = new THREE.Mesh(new THREE.CylinderGeometry(0.32 * s, 0.36 * s, 0.1, 6), hullMat);
+    deck.position.y = 0.18;
+    root.add(deck);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.18 * s, 14, 10), bodyMat);
+    dome.scale.set(1, 0.55, 1);
+    dome.position.y = 0.26;
+    root.add(dome);
+    const visor = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.04, 0.06), eyeMat);
+    visor.position.set(0, 0.28, 0.2);
     root.add(visor);
-    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.22, 0.12), accentMat);
-    pack.position.set(0, 0.42, -0.2);
+    anim.pulse.push(visor);
+    const pack = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.06, 0.12), accentMat);
+    pack.position.set(0, 0.2, -0.28);
     root.add(pack);
     for (const side of [-1, 1]) {
-      const thruster = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.14, 6), hullMat);
-      thruster.position.set(side * 0.12, 0.28, -0.28);
-      thruster.rotation.x = Math.PI / 2;
-      root.add(thruster);
+      const pod = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.08, 0.16, 8), hullMat);
+      pod.rotation.z = Math.PI / 2;
+      pod.position.set(side * 0.42, 0.16, -0.06);
+      root.add(pod);
       const flame = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.14, 6), eyeMat);
-      flame.position.set(side * 0.12, 0.28, -0.4);
-      flame.rotation.x = Math.PI / 2;
+      flame.rotation.z = side * -Math.PI / 2;
+      flame.position.set(side * 0.56, 0.16, -0.06);
       root.add(flame);
       anim.pulse.push(flame);
     }
   } else if (shape === "saucer") {
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.48 * s, 0.48 * s, 0.08, 20), hullMat);
-    disc.position.y = 0.28;
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.52 * s, 0.46 * s, 0.07, 28), hullMat);
+    disc.position.y = 0.2;
     root.add(disc);
-    anim.spin.push(disc);
-    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.22 * s, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), bodyMat);
-    dome.position.y = 0.34;
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(0.5 * s, 0.035, 6, 28), accentMat);
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = 0.2;
+    root.add(rim);
+    anim.spin.push(rim);
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(0.2 * s, 16, 12), bodyMat);
+    dome.scale.y = 0.55;
+    dome.position.y = 0.28;
     root.add(dome);
-    const ring = new THREE.Mesh(
-      new THREE.TorusGeometry(0.4 * s, 0.03, 6, 24),
-      accentMat
-    );
-    ring.rotation.x = Math.PI / 2;
-    ring.position.y = 0.28;
-    root.add(ring);
-    anim.spin.push(ring);
-    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), eyeMat);
-    lamp.position.y = 0.48;
-    root.add(lamp);
-    anim.pulse.push(lamp);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 6), eyeMat);
+      lamp.position.set(Math.cos(a) * 0.4, 0.24, Math.sin(a) * 0.4);
+      root.add(lamp);
+      anim.pulse.push(lamp);
+    }
   } else if (shape === "fighter") {
-    // Compact starfighter — hull + fins + engine, no crew silhouette.
-    const hull = new THREE.Mesh(new THREE.ConeGeometry(0.18 * s, 0.7 * s, 6), hullMat);
+    const hull = new THREE.Mesh(new THREE.CapsuleGeometry(0.08 * s, 0.46 * s, 4, 8), hullMat);
     hull.rotation.x = Math.PI / 2;
-    hull.position.set(0, 0.32, 0.05);
+    hull.position.y = 0.22;
     root.add(hull);
-    anim.bob.push(hull);
-    const cockpit = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), eyeMat);
-    cockpit.position.set(0, 0.4, 0.12);
+    const nose = new THREE.Mesh(new THREE.ConeGeometry(0.1 * s, 0.28, 8), hullMat);
+    nose.rotation.x = Math.PI / 2;
+    nose.position.set(0, 0.22, 0.4);
+    root.add(nose);
+    const cockpit = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 8), eyeMat);
+    cockpit.scale.set(0.8, 0.45, 1.2);
+    cockpit.position.set(0, 0.28, 0.08);
     root.add(cockpit);
     for (const side of [-1, 1]) {
-      const wing = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.04, 0.18), accentMat);
-      wing.position.set(side * 0.28, 0.3, -0.05);
-      wing.rotation.z = side * 0.15;
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.03, 0.2), accentMat);
+      wing.position.set(side * 0.36, 0.2, -0.04);
+      wing.rotation.y = side * -0.5;
       root.add(wing);
+      const engine = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.16, 8), bodyMat);
+      engine.rotation.x = Math.PI / 2;
+      engine.position.set(side * 0.18, 0.2, -0.32);
+      root.add(engine);
+      const exhaust = new THREE.Mesh(new THREE.ConeGeometry(0.055, 0.16, 6), eyeMat);
+      exhaust.rotation.x = -Math.PI / 2;
+      exhaust.position.set(side * 0.18, 0.2, -0.46);
+      root.add(exhaust);
+      anim.pulse.push(exhaust);
     }
-    const engine = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 0.16, 8), bodyMat);
-    engine.rotation.x = Math.PI / 2;
-    engine.position.set(0, 0.3, -0.32);
-    root.add(engine);
-    const exhaust = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.2, 6), eyeMat);
-    exhaust.rotation.x = -Math.PI / 2;
-    exhaust.position.set(0, 0.3, -0.48);
-    root.add(exhaust);
-    anim.pulse.push(exhaust);
   } else if (shape === "drone") {
-    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.26 * s, 0), hullMat);
-    core.position.y = 0.4;
+    const hoop = new THREE.Mesh(new THREE.TorusGeometry(0.38 * s, 0.05, 8, 24), hullMat);
+    hoop.rotation.x = Math.PI / 2;
+    hoop.position.y = 0.24;
+    root.add(hoop);
+    anim.spin.push(hoop);
+    const core = new THREE.Mesh(new THREE.OctahedronGeometry(0.14 * s, 0), accentMat);
+    core.position.y = 0.24;
     root.add(core);
-    anim.spin.push(core);
-    const shell = new THREE.Mesh(new THREE.IcosahedronGeometry(0.34 * s, 0), bodyMat);
-    shell.position.y = 0.4;
-    shell.scale.setScalar(0.85);
-    root.add(shell);
+    anim.pulse.push(core);
     for (let i = 0; i < 3; i++) {
       const a = (i / 3) * Math.PI * 2;
-      const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.28, 4), accentMat);
-      antenna.position.set(Math.cos(a) * 0.2, 0.62, Math.sin(a) * 0.2);
-      root.add(antenna);
-      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 6), eyeMat);
-      tip.position.set(Math.cos(a) * 0.2, 0.78, Math.sin(a) * 0.2);
+      const arm = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.03, 0.06), bodyMat);
+      arm.position.set(Math.cos(a) * 0.22, 0.24, Math.sin(a) * 0.22);
+      arm.rotation.y = -a;
+      root.add(arm);
+      const tip = new THREE.Mesh(new THREE.SphereGeometry(0.045, 8, 6), eyeMat);
+      tip.position.set(Math.cos(a) * 0.38, 0.24, Math.sin(a) * 0.38);
       root.add(tip);
       anim.pulse.push(tip);
     }
   } else if (shape === "crystal") {
-    for (let i = 0; i < 5; i++) {
+    const heart = new THREE.Mesh(new THREE.IcosahedronGeometry(0.13 * s, 0), eyeMat);
+    heart.scale.set(1, 0.72, 1);
+    heart.position.y = 0.22;
+    root.add(heart);
+    anim.pulse.push(heart);
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
       const shard = new THREE.Mesh(
-        new THREE.ConeGeometry(0.08 + (i % 3) * 0.02, 0.36 + (i % 2) * 0.12, 5),
+        new THREE.ConeGeometry(0.07, 0.38 + (i % 2) * 0.08, 5),
         i % 2 === 0 ? bodyMat : accentMat
       );
-      const a = (i / 5) * Math.PI * 2;
-      shard.position.set(Math.cos(a) * 0.12, 0.35 + (i % 3) * 0.06, Math.sin(a) * 0.12);
-      shard.rotation.z = Math.cos(a) * 0.4;
-      shard.rotation.x = Math.sin(a) * 0.35;
+      shard.position.set(Math.cos(a) * 0.28, 0.2, Math.sin(a) * 0.28);
+      aimUp(shard, new THREE.Vector3(Math.cos(a), 0.45, Math.sin(a)));
       root.add(shard);
       anim.bob.push(shard);
     }
-    const heart = new THREE.Mesh(new THREE.OctahedronGeometry(0.12, 0), eyeMat);
-    heart.position.y = 0.4;
-    root.add(heart);
-    anim.pulse.push(heart);
-    anim.spin.push(heart);
   } else {
-    // ray — flat space manta / skimmer wing, no legs.
-    const wing = new THREE.Mesh(new THREE.ConeGeometry(0.55 * s, 0.12, 4), bodyMat);
-    wing.rotation.x = Math.PI / 2;
-    wing.rotation.z = Math.PI / 4;
-    wing.position.y = 0.28;
-    wing.scale.set(1, 0.35, 1.4);
+    const wingShape = new THREE.Shape();
+    wingShape.moveTo(0, -0.58 * s);
+    wingShape.lineTo(0.78 * s, 0.3 * s);
+    wingShape.lineTo(0.14 * s, 0.06 * s);
+    wingShape.lineTo(0, 0.46 * s);
+    wingShape.lineTo(-0.14 * s, 0.06 * s);
+    wingShape.lineTo(-0.78 * s, 0.3 * s);
+    wingShape.closePath();
+    const wingGeo = new THREE.ExtrudeGeometry(wingShape, {
+      depth: 0.07,
+      bevelEnabled: true,
+      bevelThickness: 0.02,
+      bevelSize: 0.012,
+      bevelSegments: 1,
+    });
+    wingGeo.rotateX(-Math.PI / 2);
+    wingGeo.translate(0, 0.14, 0);
+    const wing = new THREE.Mesh(wingGeo, bodyMat);
     root.add(wing);
     anim.bob.push(wing);
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.14 * s, 10, 8), hullMat);
-    head.position.set(0, 0.3, 0.32);
-    root.add(head);
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(0.05, 8, 6), eyeMat);
-    eye.position.set(0, 0.34, 0.44);
-    root.add(eye);
-    const tail = new THREE.Mesh(new THREE.ConeGeometry(0.06, 0.35, 5), accentMat);
-    tail.rotation.x = Math.PI / 2;
-    tail.position.set(0, 0.26, -0.4);
-    root.add(tail);
+    const ridge = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.045, 0.78 * s), hullMat);
+    ridge.position.set(0, 0.22, -0.02);
+    root.add(ridge);
+    const canopy = new THREE.Mesh(new THREE.SphereGeometry(0.075 * s, 10, 8), eyeMat);
+    canopy.scale.set(0.65, 0.38, 1.35);
+    canopy.position.set(0, 0.24, 0.28);
+    root.add(canopy);
+    anim.pulse.push(canopy);
+    for (const side of [-1, 1]) {
+      const nacelle = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.055, 0.2, 7), hullMat);
+      nacelle.rotation.x = Math.PI / 2;
+      nacelle.position.set(side * 0.58, 0.18, -0.18);
+      root.add(nacelle);
+      const exhaust = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.16, 6), accentMat);
+      exhaust.rotation.x = -Math.PI / 2;
+      exhaust.position.set(side * 0.58, 0.18, -0.34);
+      root.add(exhaust);
+      anim.pulse.push(exhaust);
+    }
   }
-
-  // Soft hostile haze
-  const haze = new THREE.Mesh(
-    new THREE.SphereGeometry(0.7, 12, 10),
-    new THREE.MeshBasicMaterial({
-      color: style.accent,
-      transparent: true,
-      opacity: 0.1,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-      side: THREE.BackSide,
-    })
-  );
-  haze.position.y = 0.38;
-  root.add(haze);
-  anim.spin.push(haze);
 
   return root;
 }
@@ -322,12 +333,17 @@ export function tickEnemyMesh(root: THREE.Object3D, spin: number): void {
     o.position.y = (o.userData.baseY as number) + Math.sin(spin * 2.2 + o.id) * 0.035;
   }
   for (const o of anim.spin) {
+    if (o.userData.baseScale == null) o.userData.baseScale = o.scale.clone();
+    const base = o.userData.baseScale as THREE.Vector3;
+    const k = 1 + Math.sin(spin * 1.6) * 0.04;
     o.rotation.y = spin * 0.7;
-    o.scale.setScalar(1 + Math.sin(spin * 1.6) * 0.04);
+    o.scale.set(base.x * k, base.y * k, base.z * k);
   }
   for (const o of anim.pulse) {
-    const base = 1 + Math.sin(spin * 3.4) * 0.12;
-    o.scale.setScalar(base);
+    if (o.userData.baseScale == null) o.userData.baseScale = o.scale.clone();
+    const base = o.userData.baseScale as THREE.Vector3;
+    const k = 1 + Math.sin(spin * 3.4) * 0.12;
+    o.scale.set(base.x * k, base.y * k, base.z * k);
   }
 }
 

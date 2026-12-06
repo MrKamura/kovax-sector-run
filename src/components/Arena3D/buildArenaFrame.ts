@@ -47,10 +47,10 @@ function toFrameAppearance(
     return undefined;
   }
   const a = raw as Partial<KeeperAppearance>;
-  const sizeTier = ([1, 2, 3, 4, 5] as const).includes(
-    a.sizeTier as 1 | 2 | 3 | 4 | 5
+  const sizeTier = ([1, 2, 3, 4, 5, 6] as const).includes(
+    a.sizeTier as 1 | 2 | 3 | 4 | 5 | 6
   )
-    ? (a.sizeTier as 1 | 2 | 3 | 4 | 5)
+    ? (a.sizeTier as 1 | 2 | 3 | 4 | 5 | 6)
     : 1;
   const accents = Array.isArray(a.accents)
     ? (a.accents.filter(Boolean) as KeeperAccent[])
@@ -151,6 +151,8 @@ export type ArenaFrameSource = {
     y1: number;
     color?: number;
   }>;
+  /** Local active skill (shield, haste, heal, fury, teleport, beam). */
+  skillAura?: { skillId: string; x: number; y: number } | null;
   /** Venom-style tentacle whips (preferred over straight beams). */
   whips?: Array<{
     points: Array<{ x: number; y: number }>;
@@ -623,6 +625,10 @@ export function buildArenaFrame(src: ArenaFrameSource): ArenaFrameState {
     rings,
     beams,
     whips,
+    skillAura:
+      src.skillAura && src.skillAura.skillId !== "gravity_pit"
+        ? { skillId: src.skillAura.skillId, x: src.skillAura.x, y: src.skillAura.y }
+        : null,
     labels,
     healthBars,
   };

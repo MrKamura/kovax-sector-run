@@ -35,8 +35,23 @@ export type KeeperPlaystyle = {
   hasteUses?: number;
 };
 
+/** Visual evolution ladder. Tier 6 = max-level monster transformation. */
+export type KeeperSizeTier = 1 | 2 | 3 | 4 | 5 | 6;
+
+export const KEEPER_SIZE_TIER_LABELS: Record<KeeperSizeTier, string> = {
+  1: "Циста",
+  2: "Росток",
+  3: "Венец",
+  4: "Веретено",
+  5: "Реликт",
+  6: "Разлом",
+};
+
+/** Player level cap — matches `MAX_PLAYER_LEVEL` in game constants. */
+export const KEEPER_MONSTER_LEVEL = 100;
+
 export type KeeperAppearance = {
-  sizeTier: 1 | 2 | 3 | 4 | 5;
+  sizeTier: KeeperSizeTier;
   /** Visual sprite scale multiplier (on top of ship base scale). */
   scale: number;
   /** Hitbox scale multiplier — capped below visual scale. */
@@ -53,6 +68,19 @@ export type KeeperAppearance = {
    */
   dnaSeed: number;
 };
+
+export function isMonsterForm(tier: number | null | undefined): boolean {
+  return tier === 6;
+}
+
+/** True when persisted cosmetics lag behind level (e.g. max-level monster unlock). */
+export function appearanceOutOfSyncWithLevel(
+  appearance: KeeperAppearance | null | undefined,
+  level: number
+): boolean {
+  if (!appearance) return true;
+  return appearance.sizeTier !== sizeTierFromLevel(level);
+}
 
 /** FNV-1a → unsigned 32-bit seed so each account has a unique life-form. */
 export function dnaSeedFromUserId(userId: number | string | null | undefined): number {
@@ -93,12 +121,13 @@ const ARCHETYPE_TINT: Record<KeeperArchetype, number> = {
   berserk: 0xe74c3c,
 };
 
-function sizeTierFromLevel(level: number): 1 | 2 | 3 | 4 | 5 {
-  const lv = Math.max(1, Math.min(100, Math.floor(level || 1)));
-  if (lv >= 80) return 5;
-  if (lv >= 55) return 4;
-  if (lv >= 35) return 3;
-  if (lv >= 15) return 2;
+export function sizeTierFromLevel(level: number): KeeperSizeTier {
+  const lv = Math.max(1, Math.min(KEEPER_MONSTER_LEVEL, Math.floor(level || 1)));
+  if (lv >= KEEPER_MONSTER_LEVEL) return 6; // full monster transformation
+  if (lv >= 40) return 5;
+  if (lv >= 20) return 4;
+  if (lv >= 9) return 3;
+  if (lv >= 3) return 2;
   return 1;
 }
 
@@ -216,12 +245,26 @@ export function computeKeeperAppearance(
   const archetype = pickArchetype(levels, style);
   const accents = collectAccents(levels);
 
-  const rawScale = 1 + (sizeTier - 1) * 0.07 + Math.min(15, skillSum) * 0.012;
-  const scale = Math.max(1, Math.min(1.5, Number(rawScale.toFixed(3))));
-  const collisionScale = Math.max(1, Math.min(1.25, Number(Math.min(scale, 1.25).toFixed(3))));
+  const monster = sizeTier === 6;
+  const rawScale =
+    1 +
+    (sizeTier - 1) * 0.07 +
+    Math.min(15, skillSum) * 0.012 +
+    (monster ? 0.18 : 0);
+  const scale = Math.max(1, Math.min(1.55, Number(rawScale.toFixed(3))));
+  const collisionScale = Math.max(
+    1,
+    Math.min(1.25, Number(Math.min(scale, 1.25).toFixed(3)))
+  );
   const glow = Math.max(
     0,
-    Math.min(1, accents.length * 0.18 + (sizeTier - 1) * 0.08 + (archetype === "base" ? 0 : 0.08))
+    Math.min(
+      1,
+      accents.length * 0.18 +
+        (sizeTier - 1) * 0.08 +
+        (archetype === "base" ? 0 : 0.08) +
+        (monster ? 0.25 : 0)
+    )
   );
 
   return {
@@ -252,6 +295,58 @@ export function appearanceEquals(
     a.accents.join(",") === b.accents.join(",") &&
     (a.dnaSeed ?? 0) === (b.dnaSeed ?? 0)
   );
+}
+
+const ARCHETYPES: ReadonlySet<string> = new Set([
+  "base",
+  "predator",
+  "hunter",
+  "warden",
+  "anomaly",
+  "berserk",
+]);
+
+const ACCENTS: ReadonlySet<string> = new Set([
+  "beam",
+  "shield",
+  "haste",
+  "heal",
+  "fury",
+  "warp",
+  "gravity",
+]);
+
+/** Normalize DB/REST/WS payload into a KeeperAppearance, or null if unusable. */
+export function parseKeeperAppearance(raw: unknown): KeeperAppearance | null {
+  if (!raw || typeof raw !== "object") return null;
+  const o = raw as Record<string, unknown>;
+  const tierNum = Math.floor(Number(o.sizeTier));
+  if (![1, 2, 3, 4, 5, 6].includes(tierNum)) return null;
+  const archetype =
+    typeof o.archetype === "string" && ARCHETYPES.has(o.archetype)
+      ? (o.archetype as KeeperArchetype)
+      : null;
+  if (!archetype) return null;
+  const accents = Array.isArray(o.accents)
+    ? (o.accents.filter((a): a is KeeperAccent => typeof a === "string" && ACCENTS.has(a)).slice(0, 4))
+    : [];
+  const scale = Number(o.scale);
+  const collisionScale = Number(o.collisionScale);
+  const tint = Number(o.tint);
+  const glow = Number(o.glow);
+  const dnaSeed = Number(o.dnaSeed);
+  return {
+    sizeTier: tierNum as KeeperSizeTier,
+    scale: Number.isFinite(scale) ? Math.max(1, Math.min(1.55, scale)) : 1,
+    collisionScale: Number.isFinite(collisionScale)
+      ? Math.max(1, Math.min(1.25, collisionScale))
+      : 1,
+    tint: Number.isFinite(tint) ? tint >>> 0 : ARCHETYPE_TINT[archetype],
+    glow: Number.isFinite(glow) ? Math.max(0, Math.min(1, glow)) : 0.15,
+    archetype,
+    accents,
+    dnaSeed: Number.isFinite(dnaSeed) ? dnaSeed >>> 0 : 0,
+  };
 }
 
 export type PlaystyleCounterKey =

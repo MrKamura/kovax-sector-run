@@ -1,6 +1,12 @@
 import { useState, useEffect } from "react";
-import type { KeeperAppearance } from "../../server/game/shared/keeperAppearance";
-import { computeKeeperAppearance } from "../../server/game/shared/keeperAppearance";
+import type {
+  KeeperAppearance,
+  KeeperSizeTier,
+} from "../../server/game/shared/keeperAppearance";
+import {
+  computeKeeperAppearance,
+  KEEPER_SIZE_TIER_LABELS,
+} from "../../server/game/shared/keeperAppearance";
 import { KeeperPreview3D } from "./KeeperPreview3D";
 import styles from "@/page.module.css";
 import { useGameStore } from "@/store/gameStore";
@@ -33,13 +39,7 @@ const ACCENT_LABELS: Record<string, string> = {
   gravity: "Гравитация",
 };
 
-const SIZE_TIER_LABELS: Record<number, string> = {
-  1: "Эмбрион",
-  2: "Молодой",
-  3: "Взрослый",
-  4: "Продвинутый",
-  5: "Апекс",
-};
+const SIZE_TIER_LABELS = KEEPER_SIZE_TIER_LABELS;
 
 export function KeeperEvolutionPanel({
   currentAppearance,
@@ -148,21 +148,29 @@ export function KeeperEvolutionPanel({
             />
           </div>
 
+          <p className={styles.keeperFormName}>
+            {SIZE_TIER_LABELS[appearance.sizeTier]}
+          </p>
+
           {/* 3D Preview */}
           <KeeperPreview3D appearance={appearance} />
 
           {/* Size Tier */}
           <div className={styles.menuRow}>
             <span className={styles.menuLabel}>
-              Размер: {SIZE_TIER_LABELS[appearance.sizeTier]} (Tier {appearance.sizeTier})
+              Форма: {SIZE_TIER_LABELS[appearance.sizeTier]}
             </span>
             <input
               className={styles.menuSlider}
               type="range"
               min={1}
-              max={5}
+              max={6}
               value={appearance.sizeTier}
-              onChange={(e) => updateAppearance({ sizeTier: Number(e.target.value) as 1 | 2 | 3 | 4 | 5 })}
+              onChange={(e) =>
+                updateAppearance({
+                  sizeTier: Number(e.target.value) as KeeperSizeTier,
+                })
+              }
             />
           </div>
 

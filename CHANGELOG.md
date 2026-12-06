@@ -1,4 +1,4 @@
-﻿# Changelog
+# Changelog
 
 All notable changes to **Kovax: Sector Run** are documented here.
 
@@ -14,6 +14,19 @@ When shipping a release: bump `package.json` `version`, add a section here, upda
 ---
 
 ## [Unreleased]
+
+### Added
+
+- Arena3D mobs are rebuilt per silhouette (bell with radial tentacles, spore ring, hex pod, saucer with rim lights, swept fighter, hoop drone, crystal star, delta skimmer). The shared haze is gone so the outline stays readable from above
+- Skill casts render in Arena3D: shield shell, haste streaks, rising heal motes, fury embers, warp rings, beam core, and a gravity vortex. Body skill motifs are crystals and short ribbons instead of flat planks. Whip attacks are brighter and thicker
+- Keeper evolution is one alien organism, not Earth animals: Циста, Росток, Венец, Веретено, Реликт, Разлом. The constructor shows the live name. At level 100 the relic ruptures into the rift; LevelUpOverlay says «Разлом!»
+
+### Fixed
+
+- WS connect loads keeper appearance again when it is missing or behind the player's level
+- Lobby keeper preview no longer mismatches Arena3D: `/api/player` returns the same persisted/computed `appearance` as WS spawn; lobby store loads it; `KeeperPreview3D` uses Arena3D top-down camera, keeper facing (`−π/2`), mesh lean, and `tickKeeperMesh` idle motion
+- Keeper life-form mesh flattened for top-down readability (longer XZ oval, larger dorsal eye, thicker tail, wider haste/beam fins); lobby preview locked to arena camera tilt; in-arena keeper visual scale 1.15→1.55
+- Arena keeper looked like a default blue embryo while lobby showed the real form: Zod `presenceEntrySchema` stripped `appearance` from WS presence — schema now keeps it; Phaser applies store appearance on create/death recovery/frame publish fallback
 
 ### Changed
 

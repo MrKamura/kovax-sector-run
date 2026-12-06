@@ -1,13 +1,14 @@
 import type {
   KeeperAccent,
   KeeperArchetype,
+  KeeperSizeTier,
 } from "../../../server/game/shared/keeperAppearance";
 
 /** Snapshot of arena entities for the Three.js view (engine-agnostic). */
 
 /** Compact appearance for procedural keeper mesh (Arena3D). */
 export type FrameKeeperAppearance = {
-  sizeTier: 1 | 2 | 3 | 4 | 5;
+  sizeTier: KeeperSizeTier;
   tint: number;
   glow: number;
   archetype: KeeperArchetype;
@@ -70,6 +71,13 @@ export type FrameBeam = {
   width: number;
 };
 
+/** Active skill cast around the local keeper (Phaser XY). */
+export type FrameSkillAura = {
+  skillId: string;
+  x: number;
+  y: number;
+};
+
 /** Curved Venom-style tentacle whip (Phaser XY control points). */
 export type FrameWhip = {
   id: string;
@@ -108,6 +116,8 @@ export type ArenaFrameState = {
   rings: FrameRing[];
   beams: FrameBeam[];
   whips: FrameWhip[];
+  /** Local skill cast. Gravity pits stay in `rings`. */
+  skillAura?: FrameSkillAura | null;
   labels: FrameLabel[];
   healthBars: FrameHealthBar[];
 };
@@ -128,6 +138,7 @@ export function createEmptyFrameState(
     rings: [],
     beams: [],
     whips: [],
+    skillAura: null,
     labels: [],
     healthBars: [],
   };

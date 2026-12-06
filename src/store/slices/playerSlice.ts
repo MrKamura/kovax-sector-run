@@ -17,7 +17,10 @@ import {
   GRAVITY_PIT_SKILL_ID,
 } from "../../../server/game/shared/mutation";
 import type { KeeperAppearance } from "../../../server/game/shared/keeperAppearance";
-import { computeKeeperAppearance } from "../../../server/game/shared/keeperAppearance";
+import {
+  computeKeeperAppearance,
+  parseKeeperAppearance,
+} from "../../../server/game/shared/keeperAppearance";
 import type { UserState } from "./authSlice";
 
 // ---------------------------------------------------------------------------
@@ -218,6 +221,17 @@ export function createPlayerSlice(
           if (data.user?.sfxVolume != null) state.sfxVolume = data.user.sfxVolume;
         });
       } catch (error) {
+          const fromApi = parseKeeperAppearance(playerWithMutation.appearance);
+          if (fromApi) {
+            state.keeperAppearance = fromApi;
+          } else if (data.user?.id != null) {
+            state.keeperAppearance = computeKeeperAppearance(
+              playerWithMutation.level ?? 1,
+              playerWithMutation.mutations?.skillLevels ?? {},
+              {},
+              data.user.id
+            );
+          }
         const message = error instanceof Error ? error.message : "Load failed.";
         if (message.includes("Unauthorized")) {
           set({ error: message, isLoading: false, player: null });
