@@ -155,13 +155,18 @@ export const handleDevBotMove: Handler = async (req, res, ctx, auth) => {
 
     // Send force_move message to bot's WebSocket if connected
     const sockets = ctx.presence.getSockets(userId);
-    if (sockets) {
+    console.log(`[handleDevBotMove] userId=${userId}, sockets found:`, sockets ? sockets.size : 0);
+    if (sockets && sockets.size > 0) {
       const message = JSON.stringify({ type: 'force_move', sectorId });
       for (const socket of sockets) {
+        console.log(`[handleDevBotMove] socket readyState:`, socket.readyState);
         if (socket.readyState === 1) { // WebSocket.OPEN
           socket.send(message);
+          console.log(`[handleDevBotMove] sent force_move to ${email}`);
         }
       }
+    } else {
+      console.log(`[handleDevBotMove] no WebSocket connection for ${email}, bot will pick up change on next /api/player call`);
     }
 
     sendJson(res, 200, { ok: true, message: `Bot ${email} moved to sector ${sectorId}` });
