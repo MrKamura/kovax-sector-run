@@ -38,6 +38,7 @@ export const handlePlayerGet: Handler = async (req, res, ctx, auth) => {
         shipChoice: user.shipChoice,
         musicVolume: Number(user.musicVolume ?? 0.45),
         sfxVolume: Number(user.sfxVolume ?? 0.55),
+        isAdmin: user.isAdmin ?? false,
       },
     },
     nextExpiry && auth.token
