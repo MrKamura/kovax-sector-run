@@ -93,6 +93,12 @@ export async function refreshPresenceAppearance(
   if (entry.sectorId && services.broadcast) {
     services.broadcast.broadcastPresence(entry.sectorId, services.presence);
   }
+  // Save to DB for persistence across restarts
+  try {
+    await services.db.updatePlayer(userId, { appearance });
+  } catch (err) {
+    console.error('Failed to save appearance to DB:', err);
+  }
   return appearance;
 }
 

@@ -26,6 +26,7 @@ import {
   handleDevBotsStart,
   handleDevBotsStop,
   handleDevBotMove,
+  handleDevSaveAppearance,
 } from "./routes/dev.routes";
 
 /** Full game services (bootstrap passes createGameServices()). */
@@ -67,6 +68,7 @@ const ROUTES: Route[] = [
   { path: "/api/dev/bots/stop", method: "POST", handler: handleDevBotsStop },
   { path: "/api/dev/bots/restart", method: "POST", handler: handleDevBotsRestart },
   { path: "/api/dev/bots/move", method: "POST", handler: handleDevBotMove },
+  { path: "/api/dev/keeper/appearance", method: "POST", handler: handleDevSaveAppearance },
 ];
 
 const resolveAuth = async (

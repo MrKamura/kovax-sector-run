@@ -100,6 +100,7 @@ export class PlayerRepository {
     if (updates.monsterProgress !== undefined) set(`"monsterProgress"`, updates.monsterProgress, true);
     if (updates.mutations !== undefined) set(`mutations`, updates.mutations, true);
     if (updates.playstyle !== undefined) set(`playstyle`, updates.playstyle, true);
+    if (updates.appearance !== undefined) set(`appearance`, updates.appearance, true);
 
     if (fields.length === 0) return;
 

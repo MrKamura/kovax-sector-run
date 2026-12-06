@@ -214,7 +214,17 @@ export class GameGateway {
       }
     }
 
-    const appearance = await computeAppearanceForUser({ db }, user.id, level);
+    // Load appearance from DB, fallback to compute if null
+    let appearance = await db.getPlayerByUserId(user.id).then(p => p?.appearance ?? null);
+    if (!appearance) {
+      appearance = await computeAppearanceForUser({ db }, user.id, level);
+      // Save computed appearance to DB for next time
+      try {
+        await db.updatePlayer(user.id, { appearance });
+      } catch (err) {
+        console.error('Failed to save initial appearance:', err);
+      }
+    }
 
     const entry: PresenceEntry = {
       userId: user.id,

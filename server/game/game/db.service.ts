@@ -91,6 +91,8 @@ export interface Player {
     gravityUses?: number;
     hasteUses?: number;
   };
+  /** Keeper visual evolution appearance (JSONB). */
+  appearance?: any;
   createdAt: Date;
   updatedAt: Date;
 }

@@ -161,9 +161,22 @@ export function LobbyScreen({ onPlay }: LobbyScreenProps) {
         <KeeperEvolutionPanel
           currentAppearance={appearance}
           onClose={() => setEvolutionPanelOpen(false)}
-          onSave={(a) => {
-            // TODO: persist to server
-            console.log("Save appearance from lobby:", a);
+          onSave={async (a) => {
+            try {
+              const res = await fetch('/api/dev/keeper/appearance', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'include',
+                body: JSON.stringify({ appearance: a }),
+              });
+              if (!res.ok) {
+                console.error('Failed to save appearance:', await res.text());
+              } else {
+                console.log('Appearance saved successfully');
+              }
+            } catch (err) {
+              console.error('Error saving appearance:', err);
+            }
             setEvolutionPanelOpen(false);
           }}
         />

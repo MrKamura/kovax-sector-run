@@ -171,3 +171,47 @@ export const handleDevBotMove: Handler = async (req, res, ctx, auth) => {
     });
   }
 };
+
+export const handleDevSaveAppearance: Handler = async (req, res, ctx, auth) => {
+  if (!requireAdmin(res, auth)) return;
+
+  const body = (await readJsonBody(req)) as { appearance?: unknown } | null;
+  const appearance = body?.appearance;
+
+  if (!appearance || typeof appearance !== 'object') {
+    sendJson(res, 400, { error: 'appearance object is required.' });
+    return;
+  }
+
+  try {
+    // Get the current user's player record
+    const user = auth!.user;
+    const player = await ctx.db.getPlayerByUserId(user.id);
+    if (!player) {
+      sendJson(res, 404, { error: 'Player not found.' });
+      return;
+    }
+
+    // Save appearance to DB
+    await ctx.db.updatePlayer(user.id, { appearance });
+
+    // Update presence in memory if player is online
+    const presenceEntry = ctx.presence.getEntry(user.id);
+    if (presenceEntry) {
+      presenceEntry.appearance = appearance;
+      presenceEntry.updatedAt = Date.now();
+      ctx.presence.setEntry(user.id, presenceEntry);
+      
+      // Broadcast updated presence to the sector
+      if (presenceEntry.sectorId) {
+        ctx.broadcast.broadcastPresence(presenceEntry.sectorId, ctx.presence);
+      }
+    }
+
+    sendJson(res, 200, { ok: true, message: 'Appearance saved successfully.' });
+  } catch (error) {
+    sendJson(res, 500, {
+      error: error instanceof Error ? error.message : 'Failed to save appearance.',
+    });
+  }
+};
