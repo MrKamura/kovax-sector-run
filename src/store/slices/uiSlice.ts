@@ -60,6 +60,9 @@ export type SectorMeta = {
 };
 
 export type UiSlice = {
+  /** Developer mode (admin only) - enables evolution constructor and dev tools */
+  devMode: boolean;
+  setDevMode: (value: boolean) => void;
   /** Cycle of Vengeance buff from server (target sector, expiresAt) */
   vengeance: {
     targetUserId: number;
@@ -129,6 +132,8 @@ export type UiSlice = {
 
 export function createUiSlice(set: SetState): UiSlice {
   return {
+    devMode: false,
+    setDevMode: (value) => set({ devMode: value }),
     vengeance: null,
     setVengeance: (v) => set({ vengeance: v }),
     hunted: null,

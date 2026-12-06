@@ -32,11 +32,15 @@ const getMutationState = (player: PlayerLike): MutationState => {
 };
 
 export const handleMutation: Handler = async (req, res, ctx, auth) => {
-  if (!auth?.user.id) {
+  if (!auth) {
     sendJson(res, 401, { error: "Unauthorized." });
     return;
   }
   const user = auth.user;
+  if (!user.id) {
+    sendJson(res, 500, { error: "User ID not found." });
+    return;
+  }
 
   if (req.method === "GET") {
     const player = await getOrCreatePlayer(ctx.db, user.id, user.shipChoice);

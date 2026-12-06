@@ -6,6 +6,7 @@ export type UserState = {
   shipChoice: string | null;
   musicVolume?: number;
   sfxVolume?: number;
+  isAdmin?: boolean;
 };
 
 type AuthState = {

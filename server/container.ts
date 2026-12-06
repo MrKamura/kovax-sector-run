@@ -12,6 +12,7 @@ import { PlayerService } from "./game/game/player.service";
 import { QuestService } from "./game/game/quest.service";
 import { TournamentService } from "./game/game/tournament.service";
 import { MessageHandlerService } from "./game/game/message-handler.service";
+import { DevAiBotsManager } from "./game/dev-ai-bots";
 
 export interface GameServices {
   db: DbService;
@@ -23,9 +24,10 @@ export interface GameServices {
   quest: QuestService;
   tournament: TournamentService;
   messageHandler: MessageHandlerService;
+  devAiBots: DevAiBotsManager;
 }
 
-export function createGameServices(): GameServices {
+export function createGameServices(port = Number(process.env.PORT || 3000)): GameServices {
   const db = new DbService();
   const presence = new PresenceService();
   const sectorService = new SectorService(presence, db);
@@ -44,6 +46,7 @@ export function createGameServices(): GameServices {
     tournament,
     db
   );
+  const devAiBots = new DevAiBotsManager(port);
   return {
     db,
     presence,
@@ -54,5 +57,6 @@ export function createGameServices(): GameServices {
     quest,
     tournament,
     messageHandler,
+    devAiBots,
   };
 }

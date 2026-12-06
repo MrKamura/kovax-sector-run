@@ -11,6 +11,19 @@ Everyone starts as the same **life-form embryo** in Arena3D: an oval head, one e
 | **3** | Archetype from playstyle metrics (mob/PvP kills + skill uses) | done |
 | **4** | Sprite add-ons from accents (shield / spikes / warp / heal / beam / gravity / haste) | done |
 | **5** | Arena3D procedural life-form (embryo → apex) + `dnaSeed` | **done** |
+| **6** | Constructor panel (`KeeperEvolutionPanel`) + lobby with 3D preview | **done** |
+| **7** | Auto-evolution on level up + evolution celebration in LevelUpOverlay | **done** |
+| **8** | Developer mode (admin-only evolution constructor) | **done** |
+
+## Level-up evolution (Phase 7)
+
+When a player levels up, `applyPlayerUpdate` recomputes `keeperAppearance` from the new level. If the level crosses a tier threshold (15, 35, 55, 80), `LevelUpOverlay` shows an evolution celebration with:
+- 🧬 icon and "Эволюция!" header
+- 3D preview of the new form (`KeeperPreview3D`)
+- Tier name (Эмбрион / Молодой / Взрослый / Продвинутый / Апекс)
+- Hint about size increase
+
+The appearance is automatically synced to the server via `refreshPresenceAppearance` (called in combat handlers on level up).
 
 ## Arena3D life-form (`createKeeperMesh.ts`)
 
@@ -50,6 +63,22 @@ Rendered in `keeperAppearanceVisuals.ts` from `appearance.accents` (max 4). Soft
 - Base keeper `keeper19` only (shell swap removed); mods ×1.0.
 - Playstyle: tournament kills + `players.playstyle` skill counters → archetype.
 - Migration `025_add_player_playstyle.sql`.
+
+## Developer mode (Phase 8)
+
+Admin-only feature for testing and debugging evolution system:
+
+- **Admin flag**: `users.isAdmin` column (boolean, default FALSE)
+- **Lobby**: checkbox "Режим разработчика" visible only to admins
+- **Evolution constructor**: accessible only when `isAdmin && devMode`
+- **Bots management panel**: admin-only lobby/game control for the dev AI bots process
+- **In-game buttons 🧬 / 🤖**: visible only when `isAdmin && devMode`
+- **State**: `devMode` stored in `uiSlice` (synced between lobby and game)
+
+To make a user admin:
+```sql
+UPDATE users SET "isAdmin" = TRUE WHERE email = 'admin@example.com';
+```
 
 ## Non-goals
 

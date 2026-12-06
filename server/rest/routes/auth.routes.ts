@@ -29,6 +29,7 @@ const publicUser = (user: UserModel) => ({
   email: user.email,
   nickname: user.nickname,
   shipChoice: user.shipChoice,
+  isAdmin: user.isAdmin ?? false,
 });
 
 export const handleLogin: Handler = async (req, res, ctx) => {
@@ -133,6 +134,7 @@ export const handleMe: Handler = async (req, res, ctx) => {
         chatWidth: user.chatWidth ?? null,
         chatHeight: user.chatHeight ?? null,
         chatOpacity: user.chatOpacity ?? null,
+        isAdmin: user.isAdmin ?? false,
       },
     },
     nextExpiry && token
@@ -170,6 +172,11 @@ export const handleChangePassword: Handler = async (req, res, ctx, auth) => {
   }
   if (!verifyPassword(oldPassword, user.passwordHash)) {
     sendJson(res, 401, { error: "Wrong old password." });
+    return;
+  }
+
+  if (!user.id) {
+    sendJson(res, 500, { error: "User ID not found." });
     return;
   }
 

@@ -14,7 +14,6 @@ process.on("unhandledRejection", (reason, promise) => {
 import http from "http";
 import { existsSync } from "fs";
 import path from "path";
-import { spawn, type ChildProcess } from "child_process";
 import { GameGateway } from "./game/game/game.gateway";
 import { runWorldTick, createWorldTickState } from "./game/game/world-tick.service";
 import { createGameServices } from "./container";
@@ -24,51 +23,6 @@ import { TICK_INTERVAL_MS } from "./game/config/constants";
 
 const port = Number(process.env.PORT || 3000);
 const isProd = process.env.NODE_ENV === "production";
-const projectRoot = path.resolve(__dirname, "..");
-
-/** Local/dev only — never in production. Opt out: AUTO_BOTS=0 */
-function shouldAutoStartBots(): boolean {
-  if (isProd) return false;
-  const flag = (process.env.AUTO_BOTS ?? "1").trim().toLowerCase();
-  return flag !== "0" && flag !== "false" && flag !== "off" && flag !== "no";
-}
-
-function startDevAiBots(listenPort: number): ChildProcess | null {
-  if (!shouldAutoStartBots()) {
-    console.log("Bootstrap: AI bots skipped (AUTO_BOTS off)");
-    return null;
-  }
-  const count = Math.max(1, Math.min(10, Number(process.env.BOTS_COUNT) || 3));
-  const base = (process.env.BOTS_BASE_URL || `http://localhost:${listenPort}`).replace(
-    /\/$/,
-    ""
-  );
-  const script = path.join(projectRoot, "scripts", "ai-bots.ts");
-  const tsxCli = path.join(projectRoot, "node_modules", "tsx", "dist", "cli.mjs");
-  if (!existsSync(script) || !existsSync(tsxCli)) {
-    console.warn("Bootstrap: AI bots script/tsx missing — skip auto-start");
-    return null;
-  }
-  console.log(`Bootstrap: starting ${count} AI bots → ${base}`);
-  const child = spawn(
-    process.execPath,
-    [tsxCli, script, "--base", base, "--count", String(count)],
-    {
-      cwd: projectRoot,
-      stdio: "inherit",
-      env: { ...process.env },
-      windowsHide: true,
-    }
-  );
-  child.on("exit", (code, signal) => {
-    if (signal) {
-      console.log(`Bootstrap: AI bots exited (${signal})`);
-    } else if (code && code !== 0) {
-      console.warn(`Bootstrap: AI bots exited with code ${code}`);
-    }
-  });
-  return child;
-}
 
 /** Minimal structural type of the Vite dev server (vite is a devDependency, types resolved at runtime only). */
 type ViteDevServer = {
@@ -98,7 +52,7 @@ async function bootstrap() {
   console.log("Bootstrap: creating game services...");
   let services: ReturnType<typeof createGameServices>;
   try {
-    services = createGameServices();
+    services = createGameServices(port);
     await services.sectorService.loadSectorsFromDb(services.db);
   } catch (error) {
     if (isDbConnectionError(error)) {
@@ -251,19 +205,10 @@ async function bootstrap() {
     }
   }, 60 * 60 * 1000);
 
-  let botsChild: ChildProcess | null = null;
-
   const shutdown = (signal: string) => {
     console.log(`Bootstrap: ${signal} received, shutting down...`);
     void (async () => {
-      if (botsChild && !botsChild.killed) {
-        try {
-          botsChild.kill("SIGTERM");
-        } catch {
-          /* ignore */
-        }
-        botsChild = null;
-      }
+      services.devAiBots.stop();
       if (viteDev) await viteDev.close().catch(() => {});
       await services.db.close().catch(() => {});
       process.exit(0);
@@ -274,7 +219,17 @@ async function bootstrap() {
 
   server.listen(port, () => {
     console.log(`Server ready on http://localhost:${port}`);
-    botsChild = startDevAiBots(port);
+    if (services.devAiBots.shouldAutoStart()) {
+      try {
+        services.devAiBots.start();
+      } catch (error) {
+        console.warn(
+          `Bootstrap: AI bots auto-start failed: ${error instanceof Error ? error.message : String(error)}`
+        );
+      }
+    } else {
+      console.log("Bootstrap: AI bots skipped (AUTO_BOTS off)");
+    }
   });
 }
 

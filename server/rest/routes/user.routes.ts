@@ -13,7 +13,7 @@ type Handler = (
 ) => Promise<void>;
 
 const publicUser = (user: {
-  id: number;
+  id?: number;
   email: string;
   nickname: string | null;
   shipChoice: string | null;
@@ -132,6 +132,11 @@ export const handleSettings: Handler = async (req, res, ctx, auth) => {
       user.chatOpacity = opacity;
     }
   }
+  if (!user.id) {
+    sendJson(res, 500, { error: "User ID not found." });
+    return;
+  }
+
   await ctx.db.updateUser(user.id, updates);
 
   sendJson(res, 200, {

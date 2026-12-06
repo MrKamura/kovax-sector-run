@@ -17,6 +17,7 @@ Code: `server/` (game logic in `server/game/`). No DI framework — all services
 | ChatService | `game/chat.service.ts` | Chat |
 | TournamentService | `game/tournament.service.ts` | Weekly leaderboard |
 | DbService | `game/db.service.ts` | Thin facade over `PlayerRepository` + `QuestRepository`; pg Pool, cookies, user |
+| DevAiBotsManager | `game/dev-ai-bots.ts` | Dev-only lifecycle manager for the AI bots child process |
 | WorldTick | `game/world-tick.service.ts` | World tick, vengeance, quest reset |
 
 **Important:** no DI framework. All services are constructed once in `server/container.ts` (`createGameServices()`) and shared by the gateway, the world tick and the message handler. New service → build it in the container (dependency order) + add to `GameServices`.
@@ -117,6 +118,7 @@ Served by the game process: `bootstrap.ts` intercepts `/api/*` **before** the cl
 | `routes/user.routes.ts` | `POST user/nickname` (unique, ≥3), `user/settings` (volumes, chat position/size/opacity), `user/ship` (keeper19/keeper20, saves per-form progress) |
 | `routes/player.routes.ts` | `GET player` (applyRegen), `POST collect` (scrap capped `10+3·(lvl−1)`), `consume-energy`, `craft`, `damage-player` (death: random 1–30% exp/tokens loss), `upgrade-shelter` (cost `12·level` scrap) |
 | `routes/skill.routes.ts` | `GET/POST mutation` (purchase level 1 / upgrade 2–5, timed upgrades via absolute `endsAt`), `POST/PUT skills` (9 slots, purchased-only) |
+| `routes/dev.routes.ts` | Admin-only `/api/dev/bots` status/start/stop/restart controls for the dev AI bots process |
 
 All handlers use `DbService` / raw SQL. The old Sequelize/`sequelize.sync()` path is gone: **migrations (`yarn migrate`) are the only schema source**.
 
@@ -191,4 +193,11 @@ yarn bots --count 3 --base http://localhost:3000
 ```
 
 Bots: register/login, nickname/ship, farm mobs, start `mob_kills` / `pvp_kills` quests, loot tokens/scrap, smash asteroids, buy/use mutations (heal/fury/immunity/teleport/gravity pit), take **PvE contact damage** via `POST /api/damage-player`, `player_dead` / `respawn` / `respawn_vengeance`, chat + tournament poll, shelter upgrade, and **sector travel** via `use_black_hole` (dwell ~40s+, then warp when level allows).
+
+Admins can manage the running bots process from the lobby/game dev panel. The UI calls admin-only REST endpoints:
+
+- `GET /api/dev/bots` — status and configured count
+- `POST /api/dev/bots/start` — start with `{ count }` (1–10)
+- `POST /api/dev/bots/stop` — stop the child process
+- `POST /api/dev/bots/restart` — restart with `{ count }`
 

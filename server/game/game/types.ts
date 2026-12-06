@@ -156,7 +156,7 @@ export interface ChatMessage {
 
 /** Plain user row (replaces Sequelize UserModel). */
 export interface UserAttributes {
-  id: number;
+  id?: number;
   email: string;
   passwordHash: string;
   nickname: string | null;
@@ -168,6 +168,7 @@ export interface UserAttributes {
   chatWidth: number | null;
   chatHeight: number | null;
   chatOpacity: number | null;
+  isAdmin?: boolean;
   createdAt?: Date;
   updatedAt?: Date;
 }

@@ -20,6 +20,12 @@ import {
   handleUpgradeShelter,
 } from "./routes/player.routes";
 import { handleMutation, handleSkills } from "./routes/skill.routes";
+import {
+  handleDevBotsGet,
+  handleDevBotsRestart,
+  handleDevBotsStart,
+  handleDevBotsStop,
+} from "./routes/dev.routes";
 
 /** Full game services (bootstrap passes createGameServices()). */
 export type RestContext = GameServices;
@@ -55,6 +61,10 @@ const ROUTES: Route[] = [
   { path: "/api/user/nickname", method: "POST", handler: handleNickname },
   { path: "/api/user/settings", method: "POST", handler: handleSettings },
   { path: "/api/user/ship", method: "POST", handler: handleShip },
+  { path: "/api/dev/bots", method: "GET", handler: handleDevBotsGet },
+  { path: "/api/dev/bots/start", method: "POST", handler: handleDevBotsStart },
+  { path: "/api/dev/bots/stop", method: "POST", handler: handleDevBotsStop },
+  { path: "/api/dev/bots/restart", method: "POST", handler: handleDevBotsRestart },
 ];
 
 const resolveAuth = async (

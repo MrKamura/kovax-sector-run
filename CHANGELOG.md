@@ -28,6 +28,14 @@ When shipping a release: bump `package.json` `version`, add a section here, upda
 - **Cleanup P3**: removed unused deps (`immer`, `zustand`) from `package.json`; deleted stale `server/dist/` build artifacts; deleted broken `server/check-constraints.js` (syntax error + hardcoded password).
 - **Fix**: removed duplicate `side` key in `createBlackHoleMesh.ts` (vite build error).
 - **P2 Sequelize wrapper**: проверен `server/rest/playerRepo.ts` — методы `get/set/toJSON` в `PlayerRecord` используются в REST routes (`player.routes.ts`, `skill.routes.ts`), удалить нельзя. Файл остаётся в текущем виде.
+- **Fix**: исправлена ошибка уникального индекса `idx_daily_quests_unique_active` при сбросе квестов. `QuestResetService.resetExpiredQuests()` больше не сбрасывает `completedAt = null` (что вызывало конфликт с активными квестами), а просто удаляет старые выполненные квесты, оставляя только самые свежие для каждой комбинации.
+- **Feature**: добавлена панель конструктора эволюции персонажа (`KeeperEvolutionPanel`) с 3D превью (`KeeperPreview3D`). Позволяет вручную настраивать визуальные параметры: размер (sizeTier), масштаб, свечение, архетип, цвет (tint), акценты и DNA seed. 3D превью показывает персонажа в реальном времени при изменении параметров. Кнопка 🧬 в правом верхнем углу HUD. Изменения пока не сохраняются на сервер (TODO).
+- **Feature**: добавлено лобби (`LobbyScreen`) — экран между авторизацией и игрой. Показывает 3D превью персонажа (320px), статистику аккаунта (уровень, опыт, энергия, токены, архетип, размер), кнопки «Играть», «Эволюция», «Настройки», «Выход». Игра не запускается, пока пользователь не нажмёт «Играть».
+- **Feature**: 3D превью персонажа (`KeeperPreview3D`) теперь поддерживает управление камерой: вращение мышью (зажать ЛКМ и двигать) и зум колесом (от 1.5 до 8 единиц). Добавлена подсказка по управлению внизу превью.
+- **Feature**: автоматическая эволюция персонажа при повышении уровня. При достижении новых tier-порогов (15, 35, 55, 80) визуал персонажа автоматически пересчитывается и показывается в `LevelUpOverlay` с 3D превью и информацией об эволюции.
+- **Feature**: кнопка 🏠 в HUD для возврата в лобби из игры.
+- **Feature**: режим разработчика для админов. Чекбокс "Режим разработчика" в лобби (только для `isAdmin`). Конструктор эволюции и кнопка 🧬 в игре доступны только при `isAdmin && devMode`. Миграция `026_add_user_is_admin.sql` добавляет колонку `isAdmin` в таблицу `users`.
+- **Feature**: admin-only панель управления AI-ботами в лобби и HUD (`🤖`). Позволяет запускать, останавливать и перезапускать dev-ботов через `/api/dev/bots/*`; процесс ботов вынесен в `DevAiBotsManager`.
 
 ### Added
 

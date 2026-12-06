@@ -5,6 +5,9 @@ export class QuestResetService {
 
   /**
    * Сбросить все истекшие квесты (вызывается в 00:00)
+   * 
+   * Удаляет выполненные квесты, оставляя только самые свежие для каждой комбинации.
+   * НЕ сбрасывает completedAt, чтобы не нарушать уникальный индекс на активные квесты.
    */
   async resetExpiredQuests(): Promise<void> {
     try {
@@ -19,28 +22,26 @@ export class QuestResetService {
         completedAt: true,
       });
 
+      // Сортируем по дате выполнения (самые свежие первыми)
+      const sortedQuests = [...completedQuests].sort((a, b) => {
+        const dateA = a.completedAt ? new Date(a.completedAt).getTime() : 0;
+        const dateB = b.completedAt ? new Date(b.completedAt).getTime() : 0;
+        return dateB - dateA;
+      });
+
       // Собираем ID квестов, которые нужно оставить (самые последние по дате выполнения)
       const keepIdSet = new Set<number>();
-      let currentKey: string | null = null;
-      for (const quest of completedQuests) {
+      const seenKeys = new Set<string>();
+      
+      for (const quest of sortedQuests) {
         const key = `${quest.userId}|${quest.sectorId}|${quest.questType}`;
-        if (key !== currentKey) {
-          // Новая группа - добавляем первый квест из этой группы
+        if (!seenKeys.has(key)) {
           keepIdSet.add(quest.id);
-          currentKey = key;
+          seenKeys.add(key);
         }
       }
 
-      // Сбрасываем completedAt у самых последних квестов для каждой комбинации
-      const idsToReset = completedQuests
-        .filter(q => keepIdSet.has(q.id))
-        .map(q => q.id);
-
-      if (idsToReset.length > 0) {
-        await this.db.updateDailyQuests({ completedAt: null }, { id: idsToReset });
-      }
-
-      // Удаляем все остальные выполненные квесты
+      // Удаляем все выполненные квесты, кроме самых свежих для каждой комбинации
       const idsToDelete = completedQuests
         .filter(q => !keepIdSet.has(q.id))
         .map(q => q.id);

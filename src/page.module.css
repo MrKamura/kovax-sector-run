@@ -1059,6 +1059,69 @@
   transform: scale(1.02);
 }
 
+/* Evolution section in level-up overlay */
+.levelUpEvolution {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 16px 0;
+  border-top: 1px solid rgba(240, 192, 64, 0.3);
+  border-bottom: 1px solid rgba(240, 192, 64, 0.3);
+}
+
+.levelUpEvolutionHeader {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.levelUpEvolutionIcon {
+  font-size: 1.5rem;
+}
+
+.levelUpEvolutionTitle {
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: #7ee0ff;
+  text-shadow: 0 0 12px rgba(126, 224, 255, 0.5);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.levelUpEvolutionPreview {
+  width: 100%;
+  max-width: 200px;
+  height: 150px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #0a0c10;
+  border: 1px solid rgba(126, 224, 255, 0.3);
+}
+
+.levelUpEvolutionInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: center;
+}
+
+.levelUpEvolutionInfo p {
+  margin: 0;
+  font-size: 0.95rem;
+  color: #c8c0a8;
+}
+
+.levelUpEvolutionInfo strong {
+  color: #7ee0ff;
+}
+
+.levelUpEvolutionHint {
+  font-size: 0.85rem !important;
+  color: #8a9bab !important;
+}
+
 .chatHeader {
   display: flex;
   justify-content: space-between;
@@ -3024,4 +3087,290 @@
     max-width: calc(100vw - 20px);
     padding: 12px;
   }
+}
+
+/* Keeper Evolution Panel */
+.buttonGroup {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.activeButton {
+  background: rgba(74, 158, 255, 0.25) !important;
+  border-color: #4a9eff !important;
+  color: #4a9eff !important;
+}
+
+.colorPicker {
+  width: 60px;
+  height: 40px;
+  border: 1px solid #2c3644;
+  border-radius: 8px;
+  cursor: pointer;
+  background: transparent;
+}
+
+.colorPicker::-webkit-color-swatch-wrapper {
+  padding: 2px;
+}
+
+.colorPicker::-webkit-color-swatch {
+  border: none;
+  border-radius: 6px;
+}
+
+.colorPicker::-moz-color-swatch {
+  border: none;
+  border-radius: 6px;
+}
+
+/* Keeper Preview 3D */
+.preview3DContainer {
+  position: relative;
+  width: 100%;
+  height: 200px;
+  margin-bottom: 16px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid #2c3644;
+  background: #0a0c10;
+}
+
+.preview3DCanvas {
+  width: 100%;
+  height: 100%;
+}
+
+.preview3DLabel {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 4px 8px;
+  background: rgba(12, 16, 22, 0.8);
+  border-radius: 6px;
+  font-size: 11px;
+  color: #8a9bab;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.preview3DHint {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 4px 10px;
+  background: rgba(12, 16, 22, 0.75);
+  border-radius: 6px;
+  font-size: 10px;
+  color: #8a9bab;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* Lobby */
+.lobbyContainer {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(ellipse at 50% 30%, #10151f 0%, #0b0c0f 70%);
+  padding: 24px;
+  overflow-y: auto;
+}
+
+.lobbyCard {
+  width: min(560px, 100%);
+  background: #10151c;
+  border: 1px solid #2c3644;
+  border-radius: 20px;
+  padding: 24px;
+  display: grid;
+  gap: 18px;
+  box-shadow: 0 18px 48px rgba(6, 8, 12, 0.55);
+}
+
+.lobbyHeader {
+  display: grid;
+  gap: 4px;
+  text-align: center;
+}
+
+.lobbyGameTitle {
+  color: #9aa7bb;
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  margin: 0;
+}
+
+.lobbyTitle {
+  margin: 0;
+  font-size: 24px;
+  color: #e8ecf4;
+}
+
+.lobbyNickname {
+  color: #7ed8ff;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.lobbyBody {
+  display: grid;
+  gap: 16px;
+}
+
+.lobbyPreviewWrapper {
+  width: 100%;
+}
+
+.lobbyPreviewWrapper > div {
+  height: 320px;
+}
+
+.lobbyPreviewPlaceholder {
+  height: 320px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #8a9bab;
+  background: #0a0c10;
+  border: 1px solid #2c3644;
+  border-radius: 12px;
+  font-size: 14px;
+}
+
+.lobbyStats {
+  display: grid;
+  gap: 8px;
+  background: rgba(21, 26, 34, 0.7);
+  border: 1px solid rgba(44, 54, 68, 0.7);
+  border-radius: 14px;
+  padding: 14px;
+}
+
+.lobbyStatRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.lobbyStatLabel {
+  color: #9aa7bb;
+  font-size: 13px;
+}
+
+.lobbyStatValue {
+  color: #e7e3d8;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.lobbyExpBar {
+  position: relative;
+  flex: 1;
+  max-width: 240px;
+  height: 12px;
+  background: #0f131a;
+  border: 1px solid #263243;
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.lobbyExpFill {
+  height: 100%;
+  background: linear-gradient(90deg, #7ed8ff, #4fa0ff);
+  border-radius: 999px;
+}
+
+.lobbyExpText {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  color: #e8ecf4;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.7);
+}
+
+.lobbyActions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.lobbyPlayButton {
+  grid-column: 1 / -1;
+  cursor: pointer;
+  border: none;
+  border-radius: 14px;
+  padding: 16px;
+  font-size: 18px;
+  font-weight: 700;
+  color: #1a1a1a;
+  background: linear-gradient(135deg, #7bed9f, #4ade80);
+  box-shadow: 0 8px 24px rgba(74, 222, 128, 0.3);
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+
+.lobbyPlayButton:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 32px rgba(74, 222, 128, 0.4);
+}
+
+.lobbySecondaryButton {
+  cursor: pointer;
+  border: 1px solid #2c3644;
+  border-radius: 12px;
+  padding: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #e7e3d8;
+  background: #232a35;
+  transition: transform 0.15s, border-color 0.15s;
+}
+
+.lobbySecondaryButton:hover {
+  transform: translateY(-1px);
+  border-color: #3b4a5f;
+}
+
+.lobbyDevModeCheckbox {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid #2c3644;
+  border-radius: 12px;
+  background: #1a1f28;
+  cursor: pointer;
+  user-select: none;
+  font-size: 13px;
+  color: #8a9bab;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.lobbyDevModeCheckbox:hover {
+  border-color: #3b4a5f;
+  background: #1f242e;
+}
+
+.lobbyDevModeCheckbox input[type="checkbox"] {
+  width: 16px;
+  height: 16px;
+  cursor: pointer;
+  accent-color: #4ade80;
+}
+
+.lobbyDevModeCheckbox input[type="checkbox"]:checked + span {
+  color: #4ade80;
+  font-weight: 600;
 }

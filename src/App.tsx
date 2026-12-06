@@ -10,16 +10,19 @@ import { IntroStoryOverlay } from "./components/IntroStoryOverlay";
 import { DeathOverlay } from "./components/DeathOverlay";
 import { LevelUpOverlay } from "./components/LevelUpOverlay";
 import { ExitOverlay } from "./components/ExitOverlay";
-import { SettingsMenu } from "./components/SettingsMenu";
-import { ChatPanel } from "./components/ChatPanel";
-import { PlayerPanel } from "./components/PlayerPanel";
-import { QuestPanel } from "./components/QuestPanel";
-import { QuestButton } from "./components/QuestButton";
-import { TournamentButton } from "./components/TournamentButton";
-import { MutationButton } from "./components/MutationButton";
-import { SectorButton } from "./components/SectorButton";
-import { QuestCompleteOverlay } from "./components/QuestCompleteOverlay";
-import { ControlHintsOverlay, PanelHintOverlay } from "./components/TutorialOverlay";
+import { SettingsMenu } from "@/components/SettingsMenu";
+import { ChatPanel } from "@/components/ChatPanel";
+import { PlayerPanel } from "@/components/PlayerPanel";
+import { QuestPanel } from "@/components/QuestPanel";
+import { QuestButton } from "@/components/QuestButton";
+import { TournamentButton } from "@/components/TournamentButton";
+import { MutationButton } from "@/components/MutationButton";
+import { SectorButton } from "@/components/SectorButton";
+import { QuestCompleteOverlay } from "@/components/QuestCompleteOverlay";
+import { ControlHintsOverlay, PanelHintOverlay } from "@/components/TutorialOverlay";
+import { KeeperEvolutionPanel } from "@/components/KeeperEvolutionPanel";
+import { BotsDevPanel } from "@/components/BotsDevPanel";
+import { LobbyScreen } from "@/components/LobbyScreen";
 import {
   useChat,
   useIntroStory,
@@ -67,8 +70,13 @@ export default function Home() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [showIntroAfterAuth, setShowIntroAfterAuth] = useState(false);
   const [draggedSkillSlot, setDraggedSkillSlot] = useState<number | null>(null);
+  const [evolutionPanelOpen, setEvolutionPanelOpen] = useState(false);
+  const [botsPanelOpen, setBotsPanelOpen] = useState(false);
+  const [inLobby, setInLobby] = useState(true);
   const justSubmittedAuth = useRef(false);
   const gameContainerRef = useRef<HTMLDivElement>(null);
+  const keeperAppearance = useGameStore((s) => s.keeperAppearance);
+  const devMode = useGameStore((s) => s.devMode);
 
   const needsNickname = !!user && !user.nickname;
 
@@ -89,6 +97,8 @@ export default function Home() {
     showIntroStoryActive && !introStory.introStoryDismissed;
 
   const isInGame = !!user && !needsNickname;
+  const showLobby = isInGame && inLobby && !showSplashVisible && !showIntroStory;
+  const showGame = isInGame && !inLobby && !showSplashVisible && !showIntroStory;
   const tutorial = useTutorial(isInGame);
   useCooldownTick(skillCooldowns, vengeance?.expiresAt);
   useSkillHotkeys(isInGame && !menuOpen && !tutorial.tutorialActive);
@@ -166,7 +176,9 @@ export default function Home() {
           />
         )}
 
-        {user && !needsNickname && (
+        {showLobby && <LobbyScreen onPlay={() => setInLobby(false)} />}
+
+        {user && !needsNickname && showGame && (
           <div
             ref={gameContainerRef}
             className={`${styles.sceneWrapper} ${
@@ -189,6 +201,34 @@ export default function Home() {
                 <QuestButton />
                 <MutationButton />
                 <SectorButton />
+                <button
+                  type="button"
+                  className={styles.menuButton}
+                  onClick={() => setInLobby(true)}
+                  title="Вернуться в лобби"
+                >
+                  🏠
+                </button>
+                {user?.isAdmin && devMode && (
+                  <>
+                    <button
+                      type="button"
+                      className={styles.menuButton}
+                      onClick={() => setEvolutionPanelOpen(true)}
+                      title="Конструктор эволюции (режим разработчика)"
+                    >
+                      🧬
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.menuButton}
+                      onClick={() => setBotsPanelOpen(true)}
+                      title="Панель управления ботами (режим разработчика)"
+                    >
+                      🤖
+                    </button>
+                  </>
+                )}
                 <div className={styles.huntBuffs}>
                   {vengeance && vengeance.expiresAt > Date.now() && (
                     <div className={styles.vengeanceBuff} aria-label="Hunting">
@@ -375,6 +415,22 @@ export default function Home() {
               onSetSkillSlots={setSkillSlots}
             />
           </div>
+        )}
+
+        {botsPanelOpen && isInGame && user?.isAdmin && devMode && (
+          <BotsDevPanel onClose={() => setBotsPanelOpen(false)} />
+        )}
+
+        {evolutionPanelOpen && isInGame && user?.isAdmin && devMode && (
+          <KeeperEvolutionPanel
+            currentAppearance={keeperAppearance}
+            onClose={() => setEvolutionPanelOpen(false)}
+            onSave={(appearance) => {
+              // TODO: сохранение на сервер
+              console.log("Save appearance:", appearance);
+              setEvolutionPanelOpen(false);
+            }}
+          />
         )}
       </div>
     </div>

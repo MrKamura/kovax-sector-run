@@ -16,6 +16,8 @@ import {
   TELEPORT_SKILL_ID,
   GRAVITY_PIT_SKILL_ID,
 } from "../../../server/game/shared/mutation";
+import type { KeeperAppearance } from "../../../server/game/shared/keeperAppearance";
+import { computeKeeperAppearance } from "../../../server/game/shared/keeperAppearance";
 import type { UserState } from "./authSlice";
 
 // ---------------------------------------------------------------------------
@@ -128,6 +130,9 @@ export type PlayerSlice = {
   setActiveSkillEffect: (effect: { skillId: string; expiresAt: number } | null) => void;
   pendingServerSkillEffect: { skillId: string; durationMs: number } | null;
   setPendingServerSkillEffect: (effect: { skillId: string; durationMs: number } | null) => void;
+  /** Keeper visual evolution (cosmetics only). */
+  keeperAppearance: KeeperAppearance | null;
+  setKeeperAppearance: (appearance: KeeperAppearance | null) => void;
 
   loadPlayer: () => Promise<void>;
   collectResource: (resource: "scrap" | "tokens") => Promise<void>;
@@ -179,6 +184,8 @@ export function createPlayerSlice(
     setActiveSkillEffect: (effect) => set({ activeSkillEffect: effect }),
     pendingServerSkillEffect: null,
     setPendingServerSkillEffect: (effect) => set({ pendingServerSkillEffect: effect }),
+    keeperAppearance: null,
+    setKeeperAppearance: (appearance) => set({ keeperAppearance: appearance }),
 
     loadPlayer: async () => {
       set({ isLoading: true, error: null });
@@ -322,6 +329,18 @@ export function createPlayerSlice(
         if (shouldClearDeath) state.deathInfo = null;
         if (newLevel != null && newLevel > prevLevel) {
           state.levelUpCelebration = { level: newLevel, previousLevel: prevLevel };
+          // Recompute keeper appearance on level up (visual evolution)
+          const userId = (state as { user?: { id?: number } }).user?.id;
+          if (userId) {
+            const skillLevels = currentPlayer.mutations?.skillLevels ?? {};
+            const newAppearance = computeKeeperAppearance(
+              newLevel,
+              skillLevels,
+              {},
+              userId
+            );
+            state.keeperAppearance = newAppearance;
+          }
         }
         if (shouldClearDeath) {
           state.pendingRespawn = false;

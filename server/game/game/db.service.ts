@@ -14,6 +14,7 @@ export interface ResolvedUser {
   id: number;
   nickname: string | null;
   shipChoice: string | null;
+  isAdmin?: boolean;
 }
 
 interface Sector {
@@ -153,7 +154,7 @@ export class DbService {
 
       if (this.pool_ended) return null;
       const userResult = await this.pool.query(
-        `SELECT id, nickname, "shipChoice" FROM users WHERE id = $1`,
+        `SELECT id, nickname, "shipChoice", "isAdmin" FROM users WHERE id = $1`,
         [userId]
       );
 
@@ -164,6 +165,7 @@ export class DbService {
         id: user.id,
         nickname: user.nickname ?? null,
         shipChoice: user.shipChoice ?? null,
+        isAdmin: user.isAdmin ?? false,
       };
     } catch (err) {
       console.error("Auth error:", err);

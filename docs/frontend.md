@@ -19,8 +19,12 @@
 
 1. Auth (`AuthScreen`)
 2. Nickname
-3. Splash → Intro story → Ship select (if needed)
-4. Game: `SpaceArena` + HUD (quests, chat, player panel, menu, overlays)
+3. Splash → Intro story
+4. **Lobby** (`LobbyScreen`): 3D preview, stats, buttons (Играть / Эволюция / Боты / Настройки / Выход)
+5. Game: `SpaceArena` + HUD (quests, chat, player panel, menu, overlays)
+   - Кнопка 🏠 в правом верхнем углу HUD — возврат в лобби
+   - Кнопка 🧬 — открытие конструктора эволюции
+   - Кнопка 🤖 — открытие панели управления AI-ботами
 
 Styles: `src/page.module.css`. UI constants: `src/constants.ts`.
 
@@ -82,7 +86,7 @@ PlayerPanel, QuestPanel, QuestButton, ChatPanel, SettingsMenu, TournamentButton,
 
 HUD alerts: Quest `!` only when a quest can be started now; Mutation `!` when a skill can be bought/upgraded (affordable) — those skills are highlighted in the panel. WS for HUD: `getCurrentSocket()` from `src/lib/globalSocket.ts` (OPEN only).
 
-Keeper visual evolution: see [docs/keeper-evolution.md](./keeper-evolution.md). Phases 1–4: appearance, locked base keeper, playstyle archetype, accent sprite add-ons (`public/assets/keepers/addons/`).
+Keeper visual evolution: see [docs/keeper-evolution.md](./keeper-evolution.md). Phases 1–4: appearance, locked base keeper, playstyle archetype, accent sprite add-ons (`public/assets/keepers/addons/`). Admin/dev tools are gated by `user.isAdmin && devMode`; the bots panel uses `/api/dev/bots`.
 
 Hooks: `src/hooks/` — `useChat`, `useSplash`, `useIntroStory`, `useTutorial`, skill hotkeys, cooldown.
 
