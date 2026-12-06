@@ -19,6 +19,8 @@ export const handlePlayerGet: Handler = async (req, res, ctx, auth) => {
     return;
   }
   const user = auth.user;
+  // DEBUG: log auth.user to verify isAdmin is present
+  console.log('[handlePlayerGet] auth.user:', { id: user.id, email: user.email, isAdmin: user.isAdmin });
   const nextExpiry = await refreshSession(ctx.db, auth.token);
   if (!user.id) {
     sendJson(res, 500, { error: "User ID not found." });
