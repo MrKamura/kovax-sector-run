@@ -120,6 +120,12 @@ export function LobbyScreen({ onPlay }: LobbyScreenProps) {
           >
             Играть
           </button>
+          {/* DEBUG: show isAdmin status */}
+          {import.meta.env.DEV && (
+            <div style={{ fontSize: 11, color: '#888', gridColumn: '1 / -1', textAlign: 'center' }}>
+              DEBUG: isAdmin={String(user?.isAdmin)} | user.id={user?.id}
+            </div>
+          )}
           {user?.isAdmin && (
             <>
               <button
