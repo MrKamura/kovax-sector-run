@@ -222,189 +222,263 @@ function hullGeometry(points: THREE.Vector3[], radiusAt: (t: number) => number):
 
 /** Tier 1 — sealed cyst. Six buds sit on the membrane; later they open. */
 /**
- * Enhanced cyst — multi-layered organic form with:
- * - Outer membrane shell (semi-transparent, pulsing)
- * - Inner crystalline core (glowing, faceted)
- * - Organic vein networks (procedural tubes)
- * - Crystal growths (varied sizes/rotations)
- * - Energy filaments (animated tendrils)
+ * Enhanced cyst — living organic capsule with bioluminescent internals.
+ * Multi-layered: pulsing core, translucent membrane, vein network,
+ * crystal growths, energy filaments, and a central eye.
  */
 function buildCyst(ctx: BodyCtx): Anchor {
   const seed = ctx.seed;
-  
-  // === LAYER 1: Outer membrane shell ===
-  // Deformed sphere with organic bumps
-  const shellGeo = new THREE.SphereGeometry(0.32, 16, 12);
-  const positions = shellGeo.attributes.position;
-  for (let i = 0; i < positions.count; i++) {
-    const x = positions.getX(i);
-    const y = positions.getY(i);
-    const z = positions.getZ(i);
-    // Organic deformation: noise-based displacement
-    const noise = Math.sin(x * 8 + seed) * Math.cos(y * 6 + seed * 2) * Math.sin(z * 7);
-    const displacement = 1 + noise * 0.12;
-    positions.setXYZ(i, x * displacement, y * displacement * 0.85, z * displacement);
-  }
-  shellGeo.computeVertexNormals();
-  
-  const shellMat = new THREE.MeshPhysicalMaterial({
-    color: ctx.bodyMat.color,
+
+  // Palette derived from archetype tint
+  const baseColor = ctx.bodyMat.color.clone();
+  const deepColor = baseColor.clone().offsetHSL(0, 0.1, -0.15);
+  const glowColor = baseColor.clone().offsetHSL(0.05, 0.3, 0.2);
+  const veinColor = new THREE.Color(0x4eecd4).lerp(glowColor, 0.3);
+
+  // === LAYER 1: Outer membrane (double shell) ===
+  // Inner shell — thicker, more opaque
+  const innerShellGeo = new THREE.SphereGeometry(0.30, 20, 16);
+  deformSphereOrganic(innerShellGeo, seed, 0.15, 0.88);
+  const innerShellMat = new THREE.MeshPhysicalMaterial({
+    color: deepColor,
     transparent: true,
-    opacity: 0.35,
-    roughness: 0.2,
-    metalness: 0.1,
-    transmission: 0.6, // Glass-like transparency
-    thickness: 0.5,
+    opacity: 0.55,
+    roughness: 0.35,
+    metalness: 0.05,
+    transmission: 0.3,
+    thickness: 0.8,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
-  ctx.mats.push(shellMat);
-  
-  const shell = new THREE.Mesh(shellGeo, shellMat);
-  shell.position.y = 0.16;
-  shell.scale.set(1, 0.9, 1);
-  ctx.root.add(shell);
-  
-  // === LAYER 2: Inner crystalline core ===
-  // Faceted icosahedron with emissive glow
-  const coreGeo = new THREE.IcosahedronGeometry(0.14, 1);
+  ctx.mats.push(innerShellMat);
+  const innerShell = new THREE.Mesh(innerShellGeo, innerShellMat);
+  innerShell.position.y = 0.16;
+  innerShell.scale.set(1, 0.92, 1);
+  ctx.root.add(innerShell);
+
+  // Outer shell — thinner, more transparent, slightly larger
+  const outerShellGeo = new THREE.SphereGeometry(0.36, 18, 14);
+  deformSphereOrganic(outerShellGeo, seed + 50, 0.10, 0.85);
+  const outerShellMat = new THREE.MeshPhysicalMaterial({
+    color: baseColor,
+    transparent: true,
+    opacity: 0.22,
+    roughness: 0.15,
+    metalness: 0.0,
+    transmission: 0.7,
+    thickness: 0.4,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  ctx.mats.push(outerShellMat);
+  const outerShell = new THREE.Mesh(outerShellGeo, outerShellMat);
+  outerShell.position.y = 0.16;
+  outerShell.scale.set(1, 0.88, 1);
+  ctx.root.add(outerShell);
+
+  // === LAYER 2: Pulsing crystalline core ===
+  // Bright inner heart that pulses
+  const coreGeo = new THREE.IcosahedronGeometry(0.10, 2);
   const coreMat = new THREE.MeshStandardMaterial({
-    color: ctx.bodyMat.color.clone().offsetHSL(0, 0.2, 0.1),
-    emissive: ctx.bodyMat.color.clone().multiplyScalar(0.6),
-    emissiveIntensity: 0.8,
-    roughness: 0.1,
-    metalness: 0.3,
+    color: glowColor,
+    emissive: glowColor.clone().multiplyScalar(1.2),
+    emissiveIntensity: 1.5,
+    roughness: 0.05,
+    metalness:0.4,
     flatShading: true,
   });
   ctx.mats.push(coreMat);
-  
   const core = new THREE.Mesh(coreGeo, coreMat);
   core.position.set(0, 0.18, 0);
-  core.scale.set(1, 1.2, 1);
+  core.scale.set(1, 1.3, 1);
+  core.userData.isCore = true; // Mark for pulsation animation
   ctx.root.add(core);
-  
-  // === LAYER 3: Vein network ===
-  // Procedural tubes wrapping around the core
-  const veinMat = new THREE.MeshBasicMaterial({
-    color: 0x7ee0ff,
+
+  // Secondary dimmer core shell
+  const coreShellGeo = new THREE.IcosahedronGeometry(0.15, 1);
+  const coreShellMat = new THREE.MeshStandardMaterial({
+    color: baseColor.clone().offsetHSL(0, 0.15, 0.05),
+    emissive: baseColor.clone().multiplyScalar(0.5),
+    emissiveIntensity: 0.6,
+    roughness: 0.2,
+    metalness: 0.2,
+    flatShading: true,
     transparent: true,
-    opacity: 0.6,
+    opacity: 0.7,
+  });
+  ctx.mats.push(coreShellMat);
+  const coreShell = new THREE.Mesh(coreShellGeo, coreShellMat);
+  coreShell.position.set(0, 0.18, 0);
+  coreShell.scale.set(1, 1.15, 1);
+  ctx.root.add(coreShell);
+
+  // === LAYER 3: Bioluminescent vein network ===
+  const veinMat = new THREE.MeshBasicMaterial({
+    color: veinColor,
+    transparent: true,
+    opacity: 0.55,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
   ctx.mats.push(veinMat);
-  
-  for (let i = 0; i < 8; i++) {
-    const angle = (i / 8) * Math.PI * 2 + dna(seed, 100 + i) * 0.5;
-    const radius = 0.18 + dna(seed, 110 + i) * 0.08;
-    const height = 0.08 + dna(seed, 120 + i) * 0.12;
-    
-    // Create curved vein using CatmullRom curve
+
+  for (let i = 0; i < 10; i++) {
+    const angle = (i / 10) * Math.PI * 2 + dna(seed, 100 + i) * 0.6;
+    const radius = 0.16 + dna(seed, 110 + i) * 0.10;
+    const height = 0.06 + dna(seed, 120 + i) * 0.14;
+    const twist = 0.6 + dna(seed, 140 + i) * 0.8;
+
     const points: THREE.Vector3[] = [];
-    for (let j = 0; j <= 6; j++) {
-      const t = j / 6;
-      const a = angle + t * Math.PI * 0.8;
-      const r = radius * (1 - t * 0.3);
-      const y = height * Math.sin(t * Math.PI);
+    for (let j = 0; j <= 8; j++) {
+      const t = j / 8;
+      const a = angle + t * Math.PI * twist;
+      const r = radius * (1 - t * 0.25);
+      const y = height * Math.sin(t * Math.PI) * (1 + Math.sin(t * 4 + seed) * 0.15);
       points.push(new THREE.Vector3(
         Math.cos(a) * r,
         y,
         Math.sin(a) * r
       ));
     }
-    
+
     const curve = new THREE.CatmullRomCurve3(points);
-    const tubeGeo = new THREE.TubeGeometry(curve, 12, 0.008 + dna(seed, 130 + i) * 0.004, 6, false);
+    const tubeGeo = new THREE.TubeGeometry(curve, 14, 0.006 + dna(seed, 130 + i) * 0.005, 5, false);
     const vein = new THREE.Mesh(tubeGeo, veinMat);
     vein.position.y = 0.14;
     ctx.root.add(vein);
   }
-  
-  // === LAYER 4: Crystal growths ===
-  // Multiple crystals emerging from the surface
+
+  // === LAYER 4: Crystal growths (larger, more varied) ===
   const crystalMat = new THREE.MeshStandardMaterial({
-    color: ctx.bodyMat.color.clone().offsetHSL(0.05, 0.1, 0.15),
-    emissive: ctx.bodyMat.color.clone().multiplyScalar(0.4),
-    emissiveIntensity: 0.5,
-    roughness: 0.15,
-    metalness: 0.2,
+    color: baseColor.clone().offsetHSL(0.08, 0.2, 0.12),
+    emissive: baseColor.clone().multiplyScalar(0.5),
+    emissiveIntensity: 0.7,
+    roughness: 0.1,
+    metalness: 0.3,
     flatShading: true,
   });
   ctx.mats.push(crystalMat);
-  
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2 + dna(seed, 200 + i);
-    const elevation = dna(seed, 210 + i) * 0.4 - 0.2;
-    const size = 0.04 + dna(seed, 220 + i) * 0.03;
-    
+
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2 + dna(seed, 200 + i);
+    const elevation = dna(seed, 210 + i) * 0.5 - 0.25;
+    const size = 0.035 + dna(seed, 220 + i) * 0.04;
+    const stretch = 1.2 + dna(seed, 230 + i) * 1.0;
+
     const crystal = new THREE.Mesh(
       new THREE.OctahedronGeometry(size, 0),
       crystalMat
     );
-    crystal.scale.set(0.6, 1.4 + dna(seed, 230 + i) * 0.6, 0.6);
-    
-    const r = 0.28;
+    crystal.scale.set(0.5, stretch, 0.5);
+
+    const r = 0.26 + dna(seed, 260 + i) * 0.06;
     crystal.position.set(
       Math.sin(a) * r,
-      0.16 + elevation * 0.15,
+      0.16 + elevation * 0.12,
       Math.cos(a) * r
     );
     crystal.rotation.set(
-      dna(seed, 240 + i) * 0.5,
-      a,
-      dna(seed, 250 + i) * 0.3
+      dna(seed, 240 + i) * 0.6,
+      a + dna(seed, 270 + i) * 0.3,
+      dna(seed, 250 + i) * 0.4
     );
     ctx.root.add(crystal);
   }
-  
-  // === LAYER 5: Energy filaments ===
-  // Animated tendrils extending outward
+
+  // === LAYER 5: Energy filaments (longer, more animated) ===
   const filamentMat = new THREE.MeshBasicMaterial({
     color: 0xb7fff2,
     transparent: true,
-    opacity: 0.5,
+    opacity: 0.45,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
   ctx.mats.push(filamentMat);
-  
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2 + dna(seed, 300 + i);
-    const length = 0.12 + dna(seed, 310 + i) * 0.08;
-    
+
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + dna(seed, 300 + i);
+    const length = 0.10 + dna(seed, 310 + i) * 0.12;
+    const tilt = 0.8 + dna(seed, 320 + i) * 0.6;
+
     const filament = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.006, 0.002, length, 4),
+      new THREE.CylinderGeometry(0.005, 0.001, length, 4),
       filamentMat
     );
     filament.position.set(
-      Math.sin(a) * 0.34,
-      0.12,
-      Math.cos(a) * 0.34
+      Math.sin(a) * 0.32,
+      0.10 + dna(seed, 330 + i) * 0.04,
+      Math.cos(a) * 0.32
     );
-    filament.rotation.z = Math.sin(a) * 1.1;
-    filament.rotation.x = Math.cos(a) * 1.1;
+    filament.rotation.z = Math.sin(a) * tilt;
+    filament.rotation.x = Math.cos(a) * tilt;
     ctx.root.add(filament);
     ctx.anim.tentacles.push(filament);
   }
-  
+
   // === LAYER 6: Central eye ===
-  addEye(ctx, 0.05, 0, 0.26, 0.02);
-  
-  // === Ambient glow ring ===
+  addEye(ctx, 0.055, 0, 0.27, 0.02);
+
+  // === Ambient glow ring (wider, softer) ===
   const ringMat = new THREE.MeshBasicMaterial({
     color: 0xb7fff2,
     transparent: true,
-    opacity: 0.3,
+    opacity: 0.25,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
   ctx.mats.push(ringMat);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.015, 8, 32), ringMat);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.40, 0.012, 8, 36), ringMat);
   ring.rotation.x = Math.PI / 2;
-  ring.position.y = 0.1;
+  ring.position.y = 0.08;
   ctx.root.add(ring);
-  
-  return { rx: 0.4, rz: 0.4, y: 0.16 };
+
+  // === Secondary glow ring (tilted) ===
+  const ring2Mat = new THREE.MeshBasicMaterial({
+    color: veinColor,
+    transparent: true,
+    opacity: 0.18,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  ctx.mats.push(ring2Mat);
+  const ring2 = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.008, 6, 28), ring2Mat);
+  ring2.rotation.x = Math.PI / 2 + 0.4;
+  ring2.rotation.z = 0.3;
+  ring2.position.y = 0.18;
+  ctx.root.add(ring2);
+
+  // === Movement animation hooks ===
+  // Mark root as cyst for special animation
+  ctx.root.userData.isCyst = true;
+  // Store references for tickKeeperMesh to animate
+  ctx.anim.tail.push(innerShell); // Outer shells sway
+  ctx.anim.tail.push(outerShell);
+  ctx.anim.tentacles.push(core); // Core pulses
+  ctx.anim.tentacles.push(coreShell);
+
+  return { rx: 0.42, rz: 0.42, y: 0.16 };
+}
+
+/** Deform a sphere geometry with organic noise. */
+function deformSphereOrganic(
+  geo: THREE.SphereGeometry,
+  seed: number,
+  strength: number,
+  yScale: number
+): void {
+  const positions = geo.attributes.position;
+  for (let i = 0; i < positions.count; i++) {
+    const x = positions.getX(i);
+    const y = positions.getY(i);
+    const z = positions.getZ(i);
+    const noise =
+      Math.sin(x * 7 + seed) *
+      Math.cos(y * 5 + seed * 1.7) *
+      Math.sin(z * 6 + seed * 0.8);
+    const displacement = 1 + noise * strength;
+    positions.setXYZ(i, x * displacement, y * displacement * yScale, z * displacement);
+  }
+  geo.computeVertexNormals();
 }
 
 /**
@@ -1237,6 +1311,7 @@ function attachAccents(
 /**
  * Wag tail from movement speed; tentacles sway slower.
  * `attackLean` (0–1) pulls body tentacles / tail into a forward strike pose.
+ * Cyst-specific: adds bobbing and core pulsation when moving.
  */
 export function tickKeeperMesh(
   root: THREE.Object3D,
@@ -1251,6 +1326,19 @@ export function tickKeeperMesh(
   const moving = Math.min(1.4, speed / 4);
   const amp = 0.12 + moving * 0.55 * (1 - lean * 0.55);
   const rate = 2.2 + moving * 3.5;
+  
+  // Cyst bobbing animation (gentle up/down when moving)
+  const isCyst = root.userData.isCyst === true;
+  if (isCyst && moving > 0.1) {
+    const bobPhase = spin * 3.5;
+    const bobAmount = moving * 0.015;
+    root.position.y = Math.sin(bobPhase) * bobAmount;
+    
+    // Gentle tilt in movement direction
+    const tiltPhase = spin * 2.8;
+    root.rotation.z = Math.sin(tiltPhase) * moving * 0.03;
+  }
+  
   anim.tail.forEach((seg, i) => {
     const phase = spin * rate - i * 0.62;
     const t = i / Math.max(1, anim.tail.length - 1);
@@ -1260,7 +1348,15 @@ export function tickKeeperMesh(
     seg.rotation.y = Math.sin(phase) * amp * (0.35 + i * 0.12) + leanYaw;
     seg.rotation.x =
       Math.cos(phase * 0.8) * amp * 0.22 - leanPitch;
+    
+    // Cyst shells: additional sway when moving
+    if (isCyst && moving > 0.1) {
+      const shellPhase = spin * 4.2 + i * 0.8;
+      seg.rotation.y += Math.sin(shellPhase) * moving * 0.04;
+      seg.rotation.x += Math.cos(shellPhase * 0.7) * moving * 0.02;
+    }
   });
+  
   anim.tentacles.forEach((t, i) => {
     const phase = spin * (0.9 + i * 0.05) + i;
     if (t.userData.baseRotY == null) {
@@ -1276,7 +1372,15 @@ export function tickKeeperMesh(
     t.rotation.z = (t.userData.baseRotZ as number) + swayZ + flare * (i % 2 === 0 ? 1 : -1);
     t.rotation.x =
       (t.userData.baseRotX as number) - lean * (0.55 + (i % 4) * 0.08);
+    
+    // Cyst core: pulsate scale when moving
+    if (isCyst && moving > 0.1 && t.userData.isCore) {
+      const pulsePhase = spin * 5.0;
+      const pulseScale = 1 + Math.sin(pulsePhase) * moving * 0.08;
+      t.scale.setScalar(pulseScale);
+    }
   });
+  
   if (anim.glowShell) {
     const mat = anim.glowShell.material as THREE.MeshBasicMaterial;
     if (mat && "opacity" in mat) {

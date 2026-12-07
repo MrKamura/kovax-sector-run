@@ -47,6 +47,8 @@ export type FrameBillboard = {
   appearance?: FrameKeeperAppearance;
   /** 0–1 local whip attack lean (body tentacles reach forward). */
   attackLean?: number;
+  /** Movement speed (for trail effects). */
+  speed?: number;
 };
 
 export type FrameRing = {

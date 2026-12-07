@@ -198,6 +198,7 @@ function spriteBillboard(
     scale?: number;
     height?: number;
     appearance?: FrameKeeperAppearance;
+    speed?: number;
   }
 ): FrameBillboard | null {
   if (sprite.active === false) return null;
@@ -239,6 +240,7 @@ function spriteBillboard(
     opacity: sprite.alpha ?? 1,
     height: opts?.height ?? 28,
     appearance,
+    speed: opts?.speed,
   };
 }
 
@@ -309,12 +311,19 @@ export function buildArenaFrame(src: ArenaFrameSource): ArenaFrameState {
       typeof leanRaw === "number" && Number.isFinite(leanRaw)
         ? Math.max(0, Math.min(1, leanRaw))
         : undefined;
+    // Calculate speed from sprite velocity (for trail effect)
+    const body = (local as { body?: { velocity?: { x: number; y: number } } }).body;
+    const speed = body?.velocity 
+      ? Math.hypot(body.velocity.x, body.velocity.y) 
+      : 0;
+    
     const bb = spriteBillboard("local-player", "player", local, {
       textureKey: getShipTexture(src.localShipChoice),
       tint: src.localAppearanceTint ?? frameApp?.tint ?? 0xffffff,
       scale: src.localAppearanceScale ?? appScale,
       height: 32,
       appearance: frameApp,
+      speed,
     });
     if (bb) {
       if (attackLean != null && attackLean > 0.01) bb.attackLean = attackLean;
