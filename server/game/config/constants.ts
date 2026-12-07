@@ -9,8 +9,8 @@ export const ENEMY_SPEED = 90;
 export const ENEMY_VISION_RANGE = 520;
 export const ENEMY_HEALTH = 90;
 export const ENEMY_ROAM_RADIUS = 260;
-export const MAX_PICKUPS = 40; // Increased from 12 → 24 → 40 for better energy distribution
-export const PICKUP_RESPAWN_MS = 7000;
+export const MAX_PICKUPS = 20; // Reduced from 40 for better balance
+export const PICKUP_RESPAWN_MS = 3000; // Faster respawn: 3 seconds instead of 7
 /** Base count × sector areaMult (×4 for 4400×3200) → ~64 on live maps. Was 52→208. */
 export const ASTEROID_COUNT = 16;
 export const SECTOR_CAPACITY = 20;

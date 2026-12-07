@@ -80,6 +80,8 @@ export interface EnemyState {
   roamTargetY: number;
   nextRoamAt: number;
   updatedAt: number;
+  /** Whether this enemy has been aggroed by player attack (for passive sectors). */
+  aggroed?: boolean;
 }
 
 export interface AsteroidState {

@@ -59,6 +59,8 @@ export class CombatPveHandler {
     if (!sector) return;
     const enemy = sector.world.enemies.get(enemyId);
     if (enemy && damage > 0) {
+      // Mark enemy as aggroed when player attacks it
+      enemy.aggroed = true;
       enemy.health = Math.max(0, enemy.health - damage);
       if (enemy.health <= 0) {
         sector.world.enemies.delete(enemyId);

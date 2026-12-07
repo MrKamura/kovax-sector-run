@@ -121,6 +121,7 @@ export class Arena3DView {
   private lastHudSeq = -1;
   private animFrame = 0;
   private resizeObserver: ResizeObserver | null = null;
+  private lastLocalPos: { x: number; y: number } | null = null;
 
   constructor(parent: HTMLElement) {
     this.parent = parent;
@@ -351,9 +352,21 @@ export class Arena3DView {
       slot.used = true;
       
       // Spawn trail particles for local player (cyst) when moving
-      if (isLocal && bb.speed && bb.speed > 0.5) {
-        const color = bb.appearance?.tint ?? 0x7ee0ff;
-        this.spawnTrailParticle(bb.x, 2, bb.y, color);
+      if (isLocal) {
+        // Calculate speed from position delta
+        let speed = 0;
+        if (this.lastLocalPos) {
+          const dx = bb.x - this.lastLocalPos.x;
+          const dy = bb.y - this.lastLocalPos.y;
+          speed = Math.hypot(dx, dy);
+        }
+        this.lastLocalPos = { x: bb.x, y: bb.y };
+        
+        // Spawn trail if moving (lower threshold for more particles)
+        if (speed > 0.3) {
+          const color = bb.appearance?.tint ?? 0x7ee0ff;
+          this.spawnTrailParticle(bb.x, 2, bb.y, color);
+        }
       }
     }
 
@@ -715,13 +728,13 @@ export class Arena3DView {
     const material = new THREE.MeshBasicMaterial({
       color: 0x7ee0ff,
       transparent: true,
-      opacity: 0.6,
+      opacity: 0.9,
       side: THREE.DoubleSide,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
     const mesh = new THREE.Mesh(
-      new THREE.SphereGeometry(0.08, 6, 6),
+      new THREE.SphereGeometry(0.25, 8, 8), // Much larger sphere
       material
     );
     this.scene.add(mesh);
@@ -732,15 +745,23 @@ export class Arena3DView {
 
   /** Spawn a trail particle at position (for cyst movement trail). */
   private spawnTrailParticle(x: number, y: number, z: number, color: number): void {
-    const slot = this.acquireTrail();
-    slot.used = true;
-    slot.life = 0;
-    slot.maxLife = 0.8 + Math.random() * 0.4; // 0.8–1.2 seconds
-    slot.material.color.setHex(color);
-    slot.material.opacity = 0.6;
-    slot.mesh.position.set(x, y, z);
-    slot.mesh.scale.setScalar(0.5 + Math.random() * 0.3);
-    slot.mesh.visible = true;
+    // Spawn multiple particles for denser trail
+    for (let i = 0; i < 3; i++) {
+      const slot = this.acquireTrail();
+      slot.used = true;
+      slot.life = 0;
+      slot.maxLife = 1.5 + Math.random() * 1.0; // 1.5–2.5 seconds (much longer)
+      slot.material.color.setHex(color);
+      slot.material.opacity = 0.9; // Very opaque
+      
+      // Random offset for spread effect
+      const offsetX = (Math.random() - 0.5) * 0.5;
+      const offsetZ = (Math.random() - 0.5) * 0.5;
+      
+      slot.mesh.position.set(x + offsetX, y + 1.0, z + offsetZ); // Higher above ground
+      slot.mesh.scale.setScalar(1.5 + Math.random() * 1.0); // Much larger (1.5–2.5)
+      slot.mesh.visible = true;
+    }
   }
 
   /** Update trail particles (fade out and remove). */
@@ -753,10 +774,10 @@ export class Arena3DView {
         trail.mesh.visible = false;
         continue;
       }
-      // Fade out
+      // Fade out (slower fade for longer visibility)
       const progress = trail.life / trail.maxLife;
-      trail.material.opacity = 0.6 * (1 - progress);
-      trail.mesh.scale.multiplyScalar(0.98); // Shrink slightly
+      trail.material.opacity = 0.9 * (1 - progress * 0.7); // Fade to 30% instead of 0
+      trail.mesh.scale.multiplyScalar(0.995); // Shrink very slowly
     }
   }
 

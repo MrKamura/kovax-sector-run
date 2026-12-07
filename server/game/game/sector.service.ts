@@ -200,6 +200,7 @@ export class SectorService {
       roamTargetY: y,
       nextRoamAt: Date.now() + randBetween(800, 2000),
       updatedAt: Date.now(),
+      aggroed: false, // Passive until attacked
     });
   }
 

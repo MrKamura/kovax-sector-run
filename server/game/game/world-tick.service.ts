@@ -117,11 +117,19 @@ export function runWorldTick(services: WorldTickServices, state: WorldTickState)
       for (const enemy of sector.world.enemies.values()) {
         let target: { dx: number; dy: number; dist: number } | null = null;
         let nearestDist = Infinity;
+        
+        // In white sector (level 1), enemies only attack if aggroed
+        const isPassiveSector = sector.level === 1;
+        
         for (const entry of presence.presence.values()) {
           if (entry.isDead || entry.sectorId !== sector.id) continue;
           if (entry.invulnerableUntil && entry.invulnerableUntil > now) continue;
           if (sectorService.isInsideSafeZone(sector.world.safeZone, entry.x, entry.y))
             continue;
+          
+          // Skip non-aggroed enemies in passive sectors
+          if (isPassiveSector && !enemy.aggroed) continue;
+          
           const dx = entry.x - enemy.x;
           const dy = entry.y - enemy.y;
           const dist = Math.hypot(dx, dy);
