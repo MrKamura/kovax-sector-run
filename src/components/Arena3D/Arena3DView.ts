@@ -4,6 +4,7 @@ import { createEmptyFrameState } from "./ArenaFrameState";
 import { EntityMesh3D } from "./EntityMesh3D";
 import { createStarfield } from "./createStarfield";
 import { phaserToThree, setObjectPhaserPos } from "./coords";
+import { getSparkTexture } from "./createSparkTexture";
 import {
   disposeModelCache,
   preloadAsteroidModels,
@@ -104,6 +105,7 @@ export class Arena3DView {
   private vortices: { root: THREE.Group; used: boolean }[] = [];
   private labelEls = new Map<string, HTMLDivElement>();
   private hpEls = new Map<string, HTMLDivElement>();
+  private energyEls = new Map<string, HTMLDivElement>();
   private proj = new THREE.Vector3();
   private animT = 0;
   private hudTick = 0;
@@ -468,6 +470,7 @@ export class Arena3DView {
     const f = this.frame;
     const usedLabels = new Set<string>();
     const usedHp = new Set<string>();
+    const usedEnergy = new Set<string>();
     const hudView = viewRectAround(f.focusX, f.focusY);
 
     for (const label of f.labels) {
@@ -572,6 +575,50 @@ export class Arena3DView {
       }
     }
 
+    // Energy bars (similar to health bars but blue)
+    for (const eb of f.energyBars) {
+      if (!inViewRect(eb.x, eb.y, hudView)) continue;
+      usedEnergy.add(eb.id);
+      let el = this.energyEls.get(eb.id);
+      if (!el) {
+        el = document.createElement("div");
+        el.style.cssText =
+          "position:absolute;left:0;top:0;will-change:transform;" +
+          "width:56px;height:4px;border-radius:2px;background:rgba(0,0,0,0.65);" +
+          "overflow:hidden;pointer-events:none;border:1px solid rgba(0,0,0,0.8);";
+        const fill = document.createElement("div");
+        fill.style.cssText = "height:100%;width:100%;transform-origin:left center;";
+        el.appendChild(fill);
+        this.overlay.appendChild(el);
+        this.energyEls.set(eb.id, el);
+      }
+      const fill = el.firstElementChild as HTMLDivElement | null;
+      const ratio = Math.max(0, Math.min(1, eb.ratio));
+      const ratioKey = ratio.toFixed(2);
+      const bg = eb.low ? "#3366cc" : "#4ecdc4";
+      if (fill && el.dataset.r !== ratioKey) {
+        el.dataset.r = ratioKey;
+        fill.style.width = `${ratio * 100}%`;
+      }
+      if (fill && el.dataset.bg !== bg) {
+        el.dataset.bg = bg;
+        fill.style.background = bg;
+      }
+      const scr = this.projectPhaser(eb.x, eb.y, 36);
+      const display = scr.visible ? "block" : "none";
+      if (el.dataset.v !== display) {
+        el.dataset.v = display;
+        el.style.display = display;
+      }
+      if (scr.visible) {
+        const key = `${scr.x},${scr.y}`;
+        if (el.dataset.pos !== key) {
+          el.dataset.pos = key;
+          el.style.transform = `translate3d(${scr.x}px,${scr.y}px,0) translate(-50%,-50%)`;
+        }
+      }
+    }
+
     for (const [id, el] of this.labelEls) {
       if (!usedLabels.has(id)) {
         el.remove();
@@ -582,6 +629,12 @@ export class Arena3DView {
       if (!usedHp.has(id)) {
         el.remove();
         this.hpEls.delete(id);
+      }
+    }
+    for (const [id, el] of this.energyEls) {
+      if (!usedEnergy.has(id)) {
+        el.remove();
+        this.energyEls.delete(id);
       }
     }
   }
@@ -669,13 +722,14 @@ export class Arena3DView {
   private acquireWhip(): PooledWhip {
     const idle = this.whips.find((w) => !w.used);
     if (idle) return idle;
-    // Soft membrane like createKeeperMesh — continuous tube, not dotted spheres.
+    // Lightning material — bright, opaque, intense glow
     const material = new THREE.MeshLambertMaterial({
-      color: 0xc8e8ff,
-      emissive: 0xc8e8ff,
-      emissiveIntensity: 0.28,
+      color: 0xffffff,
+      emissive: 0x00d4ff,
+      emissiveIntensity: 2.5,
       transparent: true,
-      opacity: 0.94,
+      opacity: 0.98,
+      side: THREE.DoubleSide,
       depthWrite: false,
     });
     const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 4, 4), material);
@@ -722,46 +776,188 @@ export class Arena3DView {
     tickSkillAura(this.skillAura, this.animT);
   }
 
-  /** Continuous thin tentacle ribbon along frame control points. */
+  /** Lightning tentacle — thin electric arcs with visible sparks and discharge. */
   private applyWhip(whip: FrameWhip, index: number): void {
     const raw = whip.points ?? [];
     if (raw.length < 2) return;
     const slot = this.acquireWhip();
-    const height = 16;
+    
+    // Lightning strikes from above
+    const height = 32;
     const ctrl: THREE.Vector3[] = [];
+    
     for (let i = 0; i < raw.length; i++) {
       const p = raw[i];
-      const t = i / Math.max(1, raw.length - 1);
-      const midWeight = Math.sin(t * Math.PI);
-      const sway =
-        Math.sin(this.animT * 4.2 + index * 1.3 + i * 0.7) * 3.2 * midWeight;
+      
+      // Erratic lightning motion - sharp, jagged movements
+      const jitter1 = (Math.random() - 0.5) * 10.0;
+      const jitter2 = (Math.random() - 0.5) * 8.0;
+      const arcSway = Math.sin(this.animT * 30 + index * 5 + i * 2.5) * 8.0;
+      
       const dx = i > 0 ? p.x - raw[i - 1].x : raw[1].x - raw[0].x;
       const dy = i > 0 ? p.y - raw[i - 1].y : raw[1].y - raw[0].y;
       const len = Math.hypot(dx, dy) || 1;
       const nx = -dy / len;
       const ny = dx / len;
-      const lift =
-        height + Math.sin(this.animT * 3.4 + index + i * 0.4) * 2.2 * midWeight;
-      ctrl.push(new THREE.Vector3(p.x + nx * sway, lift, p.y + ny * sway));
+      
+      // Sharp vertical displacement (lightning strike effect)
+      const strikeOffset = Math.sin(this.animT * 45 + index * 7 + i * 3.8) * 6.5;
+      const lift = height + strikeOffset;
+      
+      ctrl.push(new THREE.Vector3(
+        p.x + nx * (arcSway + jitter1), 
+        lift, 
+        p.y + ny * (arcSway + jitter2)
+      ));
     }
-    const curve = new THREE.CatmullRomCurve3(ctrl, false, "catmullrom", 0.45);
-    // Thin but continuous — visible line, not laser-thick.
-    const radius = Math.max(2.4, (whip.width ?? 3.2) * 0.7);
-    const geo = new THREE.TubeGeometry(curve, 28, radius, 6, false);
+    
+    // Very jagged, angular curve
+    const curve = new THREE.CatmullRomCurve3(ctrl, false, "catmullrom", 0.08);
+    
+    // VERY THIN radius - like real lightning threads
+    const baseRadius = Math.max(0.4, (whip.width ?? 3.5) * 0.15);
+    // Random radius variation (lightning is never uniform)
+    const radiusFlicker = baseRadius * (0.3 + Math.random() * 1.2);
+    
+    const geo = new THREE.TubeGeometry(curve, 32, radiusFlicker, 5, false);
     slot.mesh.geometry.dispose();
     slot.mesh.geometry = geo;
     slot.mesh.position.set(0, 0, 0);
     slot.mesh.rotation.set(0, 0, 0);
     slot.mesh.scale.set(1, 1, 1);
 
-    const body = new THREE.Color(whip.color & 0xffffff);
-    const membrane = body.clone().lerp(new THREE.Color(0xffffff), 0.28);
-    slot.material.color.copy(membrane);
-    slot.material.emissive.copy(body);
-    slot.material.emissiveIntensity = 0.7;
-    slot.material.opacity = Math.min(0.98, Math.max(0.72, whip.opacity ?? 0.94));
+    // ELECTRIC COLORS: Bright white-blue core with electric blue glow
+    const lightningCore = new THREE.Color(0xffffff); // Pure white core
+    const electricBlue = new THREE.Color(0x00d4ff); // Electric blue
+    const violetArc = new THREE.Color(0x8b5cf6); // Violet accents
+    
+    // Mix based on random flicker
+    const flickerMix = Math.random();
+    const coreColor = flickerMix > 0.6 ? violetArc : lightningCore;
+    const glowColor = electricBlue.clone().lerp(violetArc, Math.random() * 0.4);
+    
+    slot.material.color.copy(coreColor);
+    slot.material.emissive.copy(glowColor);
+    
+    // RAPID STROBING: Like real lightning (very fast flashes)
+    const strobePhase = Math.sin(this.animT * 60 + index * 13);
+    const baseIntensity = 3.5;
+    const strobeIntensity = strobePhase > 0.7 ? 4.5 : 2.0; // Sharp on/off
+    const microFlicker = Math.random() * 1.2;
+    slot.material.emissiveIntensity = baseIntensity + strobeIntensity + microFlicker;
+    
+    // OPAQUE: Lightning is solid, not transparent
+    slot.material.opacity = 0.99;
+    
     slot.mesh.visible = true;
     slot.used = true;
+    
+    // SPARKS: Add many bright particles along the path
+    this.addLightningSparks(ctrl, index);
+    
+    // BRANCHING: Occasionally add side branches
+    if (Math.random() > 0.5) {
+      this.addLightningBranches(ctrl, index);
+    }
+  }
+  
+  /** Add sprite-based sparks along lightning path. */
+  private addLightningSparks(points: THREE.Vector3[], whipIndex: number): void {
+    const sparkCount = 10 + Math.floor(Math.random() * 12); // 10–21 sparks
+    const tex = getSparkTexture();
+    for (let i = 0; i < sparkCount; i++) {
+      const t = Math.random();
+      const pointIndex = Math.floor(t * (points.length - 1));
+      const basePoint = points[pointIndex];
+      if (!basePoint) continue;
+
+      const offsetX = (Math.random() - 0.5) * 24;
+      const offsetY = (Math.random() - 0.5) * 16;
+      const offsetZ = (Math.random() - 0.5) * 24;
+
+      const size = 3.0 + Math.random() * 4.0;
+      const mat = new THREE.SpriteMaterial({
+        map: tex,
+        color: Math.random() > 0.4 ? 0xffffff : 0x66ddff,
+        transparent: true,
+        opacity: 0.95,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      });
+      const spark = new THREE.Sprite(mat);
+      spark.scale.set(size, size, 1);
+      spark.position.set(
+        basePoint.x + offsetX,
+        basePoint.y + offsetY,
+        basePoint.z + offsetZ
+      );
+
+      setTimeout(() => {
+        this.scene.remove(spark);
+        mat.dispose();
+      }, 60 + Math.random() * 120);
+
+      this.scene.add(spark);
+    }
+  }
+  
+  /** Add branching side arcs from main lightning path. */
+  private addLightningBranches(points: THREE.Vector3[], whipIndex: number): void {
+    // Only occasionally add branches
+    if (Math.random() > 0.3) return;
+    
+    const branchCount = 2 + Math.floor(Math.random() * 3); // 2–4 branches
+    for (let b = 0; b < branchCount; b++) {
+      // Pick random point along main path
+      const t = 0.3 + Math.random() * 0.4; // Middle section
+      const pointIndex = Math.floor(t * (points.length - 1));
+      const basePoint = points[pointIndex];
+      if (!basePoint) continue;
+      
+      // Random direction for branch
+      const angle = Math.random() * Math.PI * 2;
+      const length = 15 + Math.random() * 25;
+      
+      // Create branch points
+      const branchPoints: THREE.Vector3[] = [basePoint.clone()];
+      const segments = 4 + Math.floor(Math.random() * 4);
+      for (let i = 1; i <= segments; i++) {
+        const prevPoint = branchPoints[branchPoints.length - 1];
+        const jitter = (Math.random() - 0.5) * 8;
+        const nextPoint = new THREE.Vector3(
+          prevPoint.x + Math.cos(angle) * (length / segments) + jitter,
+          prevPoint.y + (Math.random() - 0.5) * 6,
+          prevPoint.z + Math.sin(angle) * (length / segments) + jitter
+        );
+        branchPoints.push(nextPoint);
+      }
+      
+      // Create thin branch tube
+      const branchCurve = new THREE.CatmullRomCurve3(branchPoints, false, "catmullrom", 0.1);
+      const branchRadius = 0.5 + Math.random() * 0.8;
+      const branchGeo = new THREE.TubeGeometry(branchCurve, 12, branchRadius, 4, false);
+      
+      const branchMat = new THREE.MeshLambertMaterial({
+        color: 0xffffff,
+        emissive: 0x00d4ff,
+        emissiveIntensity: 3.0 + Math.random() * 2.0,
+        transparent: true,
+        opacity: 0.95,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      
+      const branchMesh = new THREE.Mesh(branchGeo, branchMat);
+      
+      // Auto-remove after short time
+      setTimeout(() => {
+        this.scene.remove(branchMesh);
+        branchGeo.dispose();
+        branchMat.dispose();
+      }, 100 + Math.random() * 150);
+      
+      this.scene.add(branchMesh);
+    }
   }
 
   resize(): void {

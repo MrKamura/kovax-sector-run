@@ -134,8 +134,8 @@ type BodyCtx = {
   root: THREE.Group;
   anim: KeeperAnim;
   mats: THREE.Material[];
-  bodyMat: THREE.Material;
-  softMat: THREE.Material;
+  bodyMat: THREE.MeshStandardMaterial | THREE.MeshLambertMaterial | THREE.MeshPhysicalMaterial;
+  softMat: THREE.MeshStandardMaterial | THREE.MeshLambertMaterial | THREE.MeshPhysicalMaterial;
   seed: number;
   eyeHue: THREE.Color;
 };
@@ -221,89 +221,569 @@ function hullGeometry(points: THREE.Vector3[], radiusAt: (t: number) => number):
 }
 
 /** Tier 1 — sealed cyst. Six buds sit on the membrane; later they open. */
+/**
+ * Enhanced cyst — multi-layered organic form with:
+ * - Outer membrane shell (semi-transparent, pulsing)
+ * - Inner crystalline core (glowing, faceted)
+ * - Organic vein networks (procedural tubes)
+ * - Crystal growths (varied sizes/rotations)
+ * - Energy filaments (animated tendrils)
+ */
 function buildCyst(ctx: BodyCtx): Anchor {
+  const seed = ctx.seed;
+  
+  // === LAYER 1: Outer membrane shell ===
+  // Deformed sphere with organic bumps
+  const shellGeo = new THREE.SphereGeometry(0.32, 16, 12);
+  const positions = shellGeo.attributes.position;
+  for (let i = 0; i < positions.count; i++) {
+    const x = positions.getX(i);
+    const y = positions.getY(i);
+    const z = positions.getZ(i);
+    // Organic deformation: noise-based displacement
+    const noise = Math.sin(x * 8 + seed) * Math.cos(y * 6 + seed * 2) * Math.sin(z * 7);
+    const displacement = 1 + noise * 0.12;
+    positions.setXYZ(i, x * displacement, y * displacement * 0.85, z * displacement);
+  }
+  shellGeo.computeVertexNormals();
+  
+  const shellMat = new THREE.MeshPhysicalMaterial({
+    color: ctx.bodyMat.color,
+    transparent: true,
+    opacity: 0.35,
+    roughness: 0.2,
+    metalness: 0.1,
+    transmission: 0.6, // Glass-like transparency
+    thickness: 0.5,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  ctx.mats.push(shellMat);
+  
+  const shell = new THREE.Mesh(shellGeo, shellMat);
+  shell.position.y = 0.16;
+  shell.scale.set(1, 0.9, 1);
+  ctx.root.add(shell);
+  
+  // === LAYER 2: Inner crystalline core ===
+  // Faceted icosahedron with emissive glow
+  const coreGeo = new THREE.IcosahedronGeometry(0.14, 1);
+  const coreMat = new THREE.MeshStandardMaterial({
+    color: ctx.bodyMat.color.clone().offsetHSL(0, 0.2, 0.1),
+    emissive: ctx.bodyMat.color.clone().multiplyScalar(0.6),
+    emissiveIntensity: 0.8,
+    roughness: 0.1,
+    metalness: 0.3,
+    flatShading: true,
+  });
+  ctx.mats.push(coreMat);
+  
+  const core = new THREE.Mesh(coreGeo, coreMat);
+  core.position.set(0, 0.18, 0);
+  core.scale.set(1, 1.2, 1);
+  ctx.root.add(core);
+  
+  // === LAYER 3: Vein network ===
+  // Procedural tubes wrapping around the core
+  const veinMat = new THREE.MeshBasicMaterial({
+    color: 0x7ee0ff,
+    transparent: true,
+    opacity: 0.6,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  ctx.mats.push(veinMat);
+  
+  for (let i = 0; i < 8; i++) {
+    const angle = (i / 8) * Math.PI * 2 + dna(seed, 100 + i) * 0.5;
+    const radius = 0.18 + dna(seed, 110 + i) * 0.08;
+    const height = 0.08 + dna(seed, 120 + i) * 0.12;
+    
+    // Create curved vein using CatmullRom curve
+    const points: THREE.Vector3[] = [];
+    for (let j = 0; j <= 6; j++) {
+      const t = j / 6;
+      const a = angle + t * Math.PI * 0.8;
+      const r = radius * (1 - t * 0.3);
+      const y = height * Math.sin(t * Math.PI);
+      points.push(new THREE.Vector3(
+        Math.cos(a) * r,
+        y,
+        Math.sin(a) * r
+      ));
+    }
+    
+    const curve = new THREE.CatmullRomCurve3(points);
+    const tubeGeo = new THREE.TubeGeometry(curve, 12, 0.008 + dna(seed, 130 + i) * 0.004, 6, false);
+    const vein = new THREE.Mesh(tubeGeo, veinMat);
+    vein.position.y = 0.14;
+    ctx.root.add(vein);
+  }
+  
+  // === LAYER 4: Crystal growths ===
+  // Multiple crystals emerging from the surface
+  const crystalMat = new THREE.MeshStandardMaterial({
+    color: ctx.bodyMat.color.clone().offsetHSL(0.05, 0.1, 0.15),
+    emissive: ctx.bodyMat.color.clone().multiplyScalar(0.4),
+    emissiveIntensity: 0.5,
+    roughness: 0.15,
+    metalness: 0.2,
+    flatShading: true,
+  });
+  ctx.mats.push(crystalMat);
+  
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 + dna(seed, 200 + i);
+    const elevation = dna(seed, 210 + i) * 0.4 - 0.2;
+    const size = 0.04 + dna(seed, 220 + i) * 0.03;
+    
+    const crystal = new THREE.Mesh(
+      new THREE.OctahedronGeometry(size, 0),
+      crystalMat
+    );
+    crystal.scale.set(0.6, 1.4 + dna(seed, 230 + i) * 0.6, 0.6);
+    
+    const r = 0.28;
+    crystal.position.set(
+      Math.sin(a) * r,
+      0.16 + elevation * 0.15,
+      Math.cos(a) * r
+    );
+    crystal.rotation.set(
+      dna(seed, 240 + i) * 0.5,
+      a,
+      dna(seed, 250 + i) * 0.3
+    );
+    ctx.root.add(crystal);
+  }
+  
+  // === LAYER 5: Energy filaments ===
+  // Animated tendrils extending outward
+  const filamentMat = new THREE.MeshBasicMaterial({
+    color: 0xb7fff2,
+    transparent: true,
+    opacity: 0.5,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  ctx.mats.push(filamentMat);
+  
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + dna(seed, 300 + i);
+    const length = 0.12 + dna(seed, 310 + i) * 0.08;
+    
+    const filament = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.006, 0.002, length, 4),
+      filamentMat
+    );
+    filament.position.set(
+      Math.sin(a) * 0.34,
+      0.12,
+      Math.cos(a) * 0.34
+    );
+    filament.rotation.z = Math.sin(a) * 1.1;
+    filament.rotation.x = Math.cos(a) * 1.1;
+    ctx.root.add(filament);
+    ctx.anim.tentacles.push(filament);
+  }
+  
+  // === LAYER 6: Central eye ===
+  addEye(ctx, 0.05, 0, 0.26, 0.02);
+  
+  // === Ambient glow ring ===
   const ringMat = new THREE.MeshBasicMaterial({
     color: 0xb7fff2,
     transparent: true,
-    opacity: 0.4,
+    opacity: 0.3,
     side: THREE.DoubleSide,
     depthWrite: false,
   });
   ctx.mats.push(ringMat);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.3, 0.018, 8, 28), ringMat);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.35, 0.015, 8, 32), ringMat);
   ring.rotation.x = Math.PI / 2;
-  ring.position.y = 0.09;
+  ring.position.y = 0.1;
   ctx.root.add(ring);
-  addCrystal(ctx, 0.17, 0, 0.12, 0);
-  const heart = new THREE.Mesh(new THREE.OctahedronGeometry(0.055, 0), ctx.softMat);
-  heart.position.set(0, 0.18, 0.02);
-  ctx.root.add(heart);
-  addEye(ctx, 0.05, 0, 0.24, 0.02);
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2 + dna(ctx.seed, 11);
-    const bud = new THREE.Mesh(new THREE.OctahedronGeometry(0.045, 0), ctx.softMat);
-    bud.scale.set(0.65, 0.35, 1.1);
-    bud.position.set(Math.sin(a) * 0.26, 0.1, Math.cos(a) * 0.26);
-    bud.rotation.y = a;
-    ctx.root.add(bud);
-    const filament = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.003, 0.12, 4), ctx.softMat);
-    filament.position.set(Math.sin(a) * 0.36, 0.08, Math.cos(a) * 0.36);
-    filament.rotation.z = Math.sin(a) * 1.05;
-    filament.rotation.x = Math.cos(a) * 1.05;
-    ctx.root.add(filament);
-    ctx.anim.tentacles.push(filament);
-  }
-  return { rx: 0.38, rz: 0.38, y: 0.14 };
+  
+  return { rx: 0.4, rz: 0.4, y: 0.16 };
 }
 
-/** Tier 2 — the cyst cracks forward: one crystal bud, two membrane ribbons. */
+/**
+ * Enhanced sprout — the cyst ruptures forward:
+ * - Cracked outer shell (fragmented, falling away)
+ * - Emerging crystal prow (elongated, glowing)
+ * - Membrane wings (animated, translucent)
+ * - Energy tendrils (reaching forward)
+ * - Exposed inner core (pulsing brightly)
+ */
 function buildSprout(ctx: BodyCtx): Anchor {
-  addCrystal(ctx, 0.14, 0, 0.12, -0.04);
-  const bud = new THREE.Mesh(new THREE.OctahedronGeometry(0.11, 0), ctx.softMat);
-  bud.scale.set(0.5, 0.38, 1.7);
-  bud.position.set(0, 0.13, 0.32);
-  ctx.root.add(bud);
-  addEye(ctx, 0.04, 0, 0.2, 0.26);
-  for (const side of [-1, 1] as const) {
-    const ribbon = new THREE.Group();
-    ribbon.position.set(side * 0.08, 0.09, -0.12);
-    for (let i = 0; i < 5; i++) {
-      const bit = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.016, 0.14), ctx.softMat);
-      bit.position.set(side * i * 0.05, 0, -i * 0.13);
-      bit.rotation.y = side * i * 0.2;
-      ribbon.add(bit);
-    }
-    ctx.root.add(ribbon);
-    ctx.anim.tail.push(ribbon);
+  const seed = ctx.seed;
+  
+  // === LAYER 1: Cracked shell fragments ===
+  // Pieces of the old cyst breaking apart
+  const fragmentMat = new THREE.MeshStandardMaterial({
+    color: ctx.bodyMat.color.clone().offsetHSL(0, -0.1, -0.1),
+    roughness: 0.4,
+    metalness: 0.2,
+    flatShading: true,
+  });
+  ctx.mats.push(fragmentMat);
+  
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2 + dna(seed, 400 + i);
+    const dist = 0.25 + dna(seed, 410 + i) * 0.1;
+    const size = 0.06 + dna(seed, 420 + i) * 0.04;
+    
+    // Irregular shard shape
+    const shard = new THREE.Mesh(
+      new THREE.TetrahedronGeometry(size, 0),
+      fragmentMat
+    );
+    shard.scale.set(
+      0.8 + dna(seed, 430 + i) * 0.4,
+      0.5 + dna(seed, 440 + i) * 0.3,
+      1.2 + dna(seed, 450 + i) * 0.5
+    );
+    shard.position.set(
+      Math.sin(a) * dist,
+      0.12 - dna(seed, 460 + i) * 0.05,
+      Math.cos(a) * dist - 0.1
+    );
+    shard.rotation.set(
+      dna(seed, 470 + i) * 0.8,
+      a + dna(seed, 480 + i) * 0.5,
+      dna(seed, 490 + i) * 0.6
+    );
+    ctx.root.add(shard);
   }
-  return { rx: 0.26, rz: 0.34, y: 0.14, z: 0.3 };
+  
+  // === LAYER 2: Emerging crystal prow ===
+  // The main forward growth - elongated and glowing
+  const prowMat = new THREE.MeshStandardMaterial({
+    color: ctx.bodyMat.color.clone().offsetHSL(0.05, 0.15, 0.1),
+    emissive: ctx.bodyMat.color.clone().multiplyScalar(0.7),
+    emissiveIntensity: 0.9,
+    roughness: 0.1,
+    metalness: 0.4,
+    flatShading: true,
+  });
+  ctx.mats.push(prowMat);
+  
+  // Main crystal body
+  const prow = new THREE.Mesh(
+    new THREE.ConeGeometry(0.1, 0.35, 6),
+    prowMat
+  );
+  prow.scale.set(0.7, 1, 1.8);
+  prow.rotation.x = Math.PI / 2;
+  prow.position.set(0, 0.16, 0.28);
+  ctx.root.add(prow);
+  
+  // Secondary crystals flanking the prow
+  for (const side of [-1, 1] as const) {
+    const crystal = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.06, 0),
+      prowMat
+    );
+    crystal.scale.set(0.5, 0.8, 1.4);
+    crystal.position.set(side * 0.12, 0.14, 0.2);
+    crystal.rotation.z = side * 0.3;
+    ctx.root.add(crystal);
+  }
+  
+  // === LAYER 3: Membrane wings ===
+  // Translucent fins extending from the sides
+  const membraneMat = new THREE.MeshPhysicalMaterial({
+    color: ctx.bodyMat.color.clone().offsetHSL(0.02, 0.1, 0.15),
+    transparent: true,
+    opacity: 0.4,
+    roughness: 0.3,
+    transmission: 0.5,
+    thickness: 0.2,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  ctx.mats.push(membraneMat);
+  
+  for (const side of [-1, 1] as const) {
+    const wingGroup = new THREE.Group();
+    wingGroup.position.set(side * 0.1, 0.12, 0);
+    
+    // Multiple membrane segments
+    for (let i = 0; i < 4; i++) {
+      const t = i / 3;
+      const width = 0.15 * (1 - t * 0.3);
+      const length = 0.2 + t * 0.1;
+      
+      const membrane = new THREE.Mesh(
+        new THREE.PlaneGeometry(width, length, 4, 4),
+        membraneMat
+      );
+      
+      // Add wave deformation
+      const pos = membrane.geometry.attributes.position;
+      for (let j = 0; j < pos.count; j++) {
+        const x = pos.getX(j);
+        const y = pos.getY(j);
+        const wave = Math.sin(x * 10 + seed) * Math.cos(y * 8) * 0.02;
+        pos.setZ(j, wave);
+      }
+      pos.needsUpdate = true;
+      membrane.geometry.computeVertexNormals();
+      
+      membrane.position.set(
+        side * (0.08 + i * 0.04),
+        0,
+        -i * 0.08
+      );
+      membrane.rotation.y = side * (0.3 + i * 0.15);
+      membrane.rotation.z = side * 0.2;
+      wingGroup.add(membrane);
+    }
+    
+    ctx.root.add(wingGroup);
+    ctx.anim.tail.push(wingGroup);
+  }
+  
+  // === LAYER 4: Energy tendrils ===
+  // Reaching forward from the prow
+  const tendrilMat = new THREE.MeshBasicMaterial({
+    color: 0x7ee0ff,
+    transparent: true,
+    opacity: 0.6,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  ctx.mats.push(tendrilMat);
+  
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI * 0.6 - Math.PI * 0.3;
+    const length = 0.15 + dna(seed, 500 + i) * 0.1;
+    
+    const tendril = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.005, 0.002, length, 4),
+      tendrilMat
+    );
+    tendril.position.set(
+      Math.sin(a) * 0.15,
+      0.14,
+      0.35 + Math.cos(a) * 0.05
+    );
+    tendril.rotation.z = Math.sin(a) * 0.8;
+    tendril.rotation.x = -0.5;
+    ctx.root.add(tendril);
+    ctx.anim.tentacles.push(tendril);
+  }
+  
+  // === LAYER 5: Exposed inner core ===
+  // Bright pulsing center visible through the cracks
+  const coreMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    emissive: ctx.bodyMat.color.clone().multiplyScalar(1.2),
+    emissiveIntensity: 1.5,
+    roughness: 0,
+    metalness: 0.5,
+  });
+  ctx.mats.push(coreMat);
+  
+  const core = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(0.08, 1),
+    coreMat
+  );
+  core.position.set(0, 0.18, 0.05);
+  core.scale.set(1, 1.1, 1);
+  ctx.root.add(core);
+  
+  // === Central eye ===
+  addEye(ctx, 0.045, 0, 0.22, 0.24);
+  
+  return { rx: 0.3, rz: 0.4, y: 0.16, z: 0.28 };
 }
 
-/** Tier 3 — the buds become a radial crown around the same crystal. */
+/**
+ * Enhanced crown — radial bloom with layered petals:
+ * - Central crystal core (large, faceted, glowing)
+ * - Multi-layer petal crown (inner + outer rings)
+ * - Bioluminescent veins (radiating outward)
+ * - Floating spore orbs (animated)
+ * - Energy filaments (swaying tendrils)
+ */
 function buildCrown(ctx: BodyCtx): Anchor {
-  addCrystal(ctx, 0.15, 0, 0.14, 0);
+  const seed = ctx.seed;
+  
+  // === LAYER 1: Central crystal core ===
+  // Large faceted crystal at the center
+  const coreMat = new THREE.MeshStandardMaterial({
+    color: ctx.bodyMat.color.clone().offsetHSL(0, 0.15, 0.1),
+    emissive: ctx.bodyMat.color.clone().multiplyScalar(0.8),
+    emissiveIntensity: 1.0,
+    roughness: 0.05,
+    metalness: 0.4,
+    flatShading: true,
+  });
+  ctx.mats.push(coreMat);
+  
+  const core = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(0.18, 1),
+    coreMat
+  );
+  core.scale.set(1, 1.3, 1);
+  core.position.set(0, 0.18, 0);
+  ctx.root.add(core);
+  
+  // === LAYER 2: Inner petal ring ===
+  // Smaller petals close to the core
+  const innerPetalMat = new THREE.MeshStandardMaterial({
+    color: ctx.bodyMat.color.clone().offsetHSL(0.03, 0.1, 0.05),
+    emissive: ctx.bodyMat.color.clone().multiplyScalar(0.4),
+    emissiveIntensity: 0.6,
+    roughness: 0.2,
+    metalness: 0.2,
+    flatShading: true,
+  });
+  ctx.mats.push(innerPetalMat);
+  
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
     const petal = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.12, 0),
-      i % 2 === 0 ? ctx.bodyMat : ctx.softMat
+      new THREE.ConeGeometry(0.08, 0.25, 4),
+      innerPetalMat
     );
-    petal.scale.set(0.4, 0.26, 1.45);
-    petal.position.set(Math.sin(a) * 0.36, 0.12, Math.cos(a) * 0.36);
+    petal.scale.set(0.5, 1, 1.5);
+    petal.position.set(
+      Math.sin(a) * 0.22,
+      0.16,
+      Math.cos(a) * 0.22
+    );
     petal.rotation.y = a;
+    petal.rotation.x = -0.3;
     ctx.root.add(petal);
-    if (Math.cos(a) > 0.2) {
-      addEye(ctx, 0.03, Math.sin(a) * 0.34, 0.22, Math.cos(a) * 0.34);
-    }
-    const gap = a + Math.PI / 6;
-    const filament = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.004, 0.2, 4), ctx.softMat);
-    filament.position.set(Math.sin(gap) * 0.46, 0.1, Math.cos(gap) * 0.46);
-    filament.rotation.z = Math.sin(gap) * 1.15;
-    filament.rotation.x = Math.cos(gap) * 0.7;
-    ctx.root.add(filament);
-    ctx.anim.tentacles.push(filament);
   }
-  return { rx: 0.5, rz: 0.5, y: 0.14 };
+  
+  // === LAYER 3: Outer petal ring ===
+  // Larger petals extending outward
+  const outerPetalMat = new THREE.MeshPhysicalMaterial({
+    color: ctx.bodyMat.color.clone().offsetHSL(-0.02, 0.08, 0.12),
+    transparent: true,
+    opacity: 0.7,
+    roughness: 0.3,
+    transmission: 0.3,
+    thickness: 0.3,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  ctx.mats.push(outerPetalMat);
+  
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+    const petal = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.15, 0.35, 3, 5),
+      outerPetalMat
+    );
+    
+    // Add organic wave deformation
+    const pos = petal.geometry.attributes.position;
+    for (let j = 0; j < pos.count; j++) {
+      const x = pos.getX(j);
+      const y = pos.getY(j);
+      const wave = Math.sin(x * 8 + seed) * Math.cos(y * 6) * 0.03;
+      pos.setZ(j, wave);
+    }
+    pos.needsUpdate = true;
+    petal.geometry.computeVertexNormals();
+    
+    petal.position.set(
+      Math.sin(a) * 0.38,
+      0.14,
+      Math.cos(a) * 0.38
+    );
+    petal.rotation.y = a;
+    petal.rotation.x = -0.5;
+    ctx.root.add(petal);
+  }
+  
+  // === LAYER 4: Bioluminescent veins ===
+  // Glowing lines radiating from center
+  const veinMat = new THREE.MeshBasicMaterial({
+    color: 0x7ee0ff,
+    transparent: true,
+    opacity: 0.5,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  ctx.mats.push(veinMat);
+  
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    const length = 0.3 + dna(seed, 600 + i) * 0.1;
+    
+    const vein = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.004, 0.002, length, 4),
+      veinMat
+    );
+    vein.position.set(
+      Math.sin(a) * 0.25,
+      0.12,
+      Math.cos(a) * 0.25
+    );
+    vein.rotation.z = Math.sin(a) * 1.2;
+    vein.rotation.x = Math.cos(a) * 1.2;
+    ctx.root.add(vein);
+    ctx.anim.tentacles.push(vein);
+  }
+  
+  // === LAYER 5: Floating spore orbs ===
+  // Small glowing spheres hovering around
+  const orbMat = new THREE.MeshStandardMaterial({
+    color: 0xb7fff2,
+    emissive: 0x7ee0ff,
+    emissiveIntensity: 0.8,
+    roughness: 0,
+    metalness: 0.3,
+  });
+  ctx.mats.push(orbMat);
+  
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2 + dna(seed, 700 + i);
+    const radius = 0.35 + dna(seed, 710 + i) * 0.1;
+    const height = 0.2 + dna(seed, 720 + i) * 0.1;
+    const size = 0.025 + dna(seed, 730 + i) * 0.015;
+    
+    const orb = new THREE.Mesh(
+      new THREE.SphereGeometry(size, 8, 6),
+      orbMat
+    );
+    orb.position.set(
+      Math.cos(a) * radius,
+      height,
+      Math.sin(a) * radius
+    );
+    ctx.root.add(orb);
+    ctx.anim.tentacles.push(orb);
+  }
+  
+  // === Eyes on forward petals ===
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI * 0.8 - Math.PI * 0.4;
+    if (Math.cos(a) > 0) {
+      addEye(ctx, 0.025, Math.sin(a) * 0.32, 0.2, Math.cos(a) * 0.32);
+    }
+  }
+  
+  // === Ambient glow ring ===
+  const ringMat = new THREE.MeshBasicMaterial({
+    color: 0xb7fff2,
+    transparent: true,
+    opacity: 0.25,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  ctx.mats.push(ringMat);
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.012, 8, 36), ringMat);
+  ring.rotation.x = Math.PI / 2;
+  ring.position.y = 0.1;
+  ctx.root.add(ring);
+  
+  return { rx: 0.5, rz: 0.5, y: 0.16 };
 }
 
 /**

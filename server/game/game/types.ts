@@ -27,6 +27,7 @@ export interface PresenceEntry {
   lastSafeZoneRegenAt?: number;
   healingExpiresAt?: number;
   lastHealingRegenAt?: number;
+  lastEnergyRegenAt?: number;
   movementSpeedMultiplier?: number;
   hasPvpQuest?: boolean;
   /** Cooldown for free travel to a lower-grade sector (UI, no black hole). */

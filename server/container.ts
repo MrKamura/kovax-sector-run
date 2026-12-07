@@ -12,6 +12,10 @@ import { PlayerService } from "./game/game/player.service";
 import { QuestService } from "./game/game/quest.service";
 import { TournamentService } from "./game/game/tournament.service";
 import { MessageHandlerService } from "./game/game/message-handler.service";
+import { AchievementService } from "./game/game/achievement.service";
+import { LoginStreakService } from "./game/game/login-streak.service";
+import { OfflineProgressService } from "./game/game/offline-progress.service";
+import { PushService } from "./game/game/push.service";
 import { DevAiBotsManager } from "./game/dev-ai-bots";
 
 export interface GameServices {
@@ -24,6 +28,10 @@ export interface GameServices {
   quest: QuestService;
   tournament: TournamentService;
   messageHandler: MessageHandlerService;
+  achievements: AchievementService;
+  loginStreak: LoginStreakService;
+  offlineProgress: OfflineProgressService;
+  push: PushService;
   devAiBots: DevAiBotsManager;
 }
 
@@ -46,6 +54,10 @@ export function createGameServices(port = Number(process.env.PORT || 3000)): Gam
     tournament,
     db
   );
+  const achievements = new AchievementService(db);
+  const loginStreak = new LoginStreakService(db);
+  const offlineProgress = new OfflineProgressService(db);
+  const push = new PushService(db);
   const devAiBots = new DevAiBotsManager(port);
   return {
     db,
@@ -57,6 +69,10 @@ export function createGameServices(port = Number(process.env.PORT || 3000)): Gam
     quest,
     tournament,
     messageHandler,
+    achievements,
+    loginStreak,
+    offlineProgress,
+    push,
     devAiBots,
   };
 }

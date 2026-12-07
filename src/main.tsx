@@ -1,3 +1,16 @@
+import { registerSW } from "virtual:pwa-register";
+
+// Register service worker for PWA
+const updateSW = registerSW({
+  onNeedRefresh() {
+    // Auto-update: just reload
+    updateSW(true);
+  },
+  onOfflineReady() {
+    console.log("App ready to work offline");
+  },
+});
+
 import { createRoot } from "react-dom/client";
 import "./globals.css";
 

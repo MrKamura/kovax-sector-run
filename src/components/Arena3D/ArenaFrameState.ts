@@ -105,6 +105,14 @@ export type FrameHealthBar = {
   low?: boolean;
 };
 
+export type FrameEnergyBar = {
+  id: string;
+  x: number;
+  y: number;
+  ratio: number;
+  low?: boolean;
+};
+
 export type ArenaFrameState = {
   seq: number;
   focusX: number;
@@ -120,6 +128,7 @@ export type ArenaFrameState = {
   skillAura?: FrameSkillAura | null;
   labels: FrameLabel[];
   healthBars: FrameHealthBar[];
+  energyBars: FrameEnergyBar[];
 };
 
 export function createEmptyFrameState(
@@ -141,5 +150,6 @@ export function createEmptyFrameState(
     skillAura: null,
     labels: [],
     healthBars: [],
+    energyBars: [],
   };
 }

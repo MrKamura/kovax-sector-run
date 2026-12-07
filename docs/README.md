@@ -16,6 +16,10 @@ Read in this order (saves tokens — avoid full-repo scans):
 
 Also: [../CHANGELOG.md](../CHANGELOG.md) (versions), [MOB_BALANCE_ANALYSIS.md](./MOB_BALANCE_ANALYSIS.md), [../.github/DEPLOY.md](../.github/DEPLOY.md), [../server/game/README.md](../server/game/README.md).
 
+## Roadmap
+
+- [roadmap/retention-mechanics.md](./roadmap/retention-mechanics.md) — planned features for player retention (achievements, login streak, offline progress, base, sector ownership, friends, clans, PWA, bosses, referrals)
+
 **Current version:** see `package.json` / [CHANGELOG.md](../CHANGELOG.md). Keep docs + changelog updated whenever code changes.
 
 ## Quick commands

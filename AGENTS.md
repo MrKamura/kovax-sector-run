@@ -11,6 +11,7 @@ Before exploring code, open **`docs/`**. Do not walk the whole repo if these fil
 | [docs/database.md](docs/database.md) | Sequelize, migrations |
 | [docs/conventions.md](docs/conventions.md) | Before commits / risky changes |
 | [docs/keeper-evolution.md](docs/keeper-evolution.md) | Keeper visual evolution roadmap + appearance contract |
+| [docs/roadmap/retention-mechanics.md](docs/roadmap/retention-mechanics.md) | Planned retention features (achievements, base, sector ownership, PWA, etc.) |
 | [docs/prompts/refactor-devstral-small.md](docs/prompts/refactor-devstral-small.md) | Local **Devstral Small 2** micro-tasks (`DS-*`); next **`DS-4c`** after WS5 smoke |
 | [docs/prompts/refactor-solid.md](docs/prompts/refactor-solid.md) | Large SOLID workstreams (`WS*`) + status board; next **`WS4B`** after WS5 smoke |
 | [docs/prompts/refactor-qwen.md](docs/prompts/refactor-qwen.md) | Tiny Flash-sized refactor batches |

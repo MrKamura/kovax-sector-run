@@ -231,6 +231,20 @@ export function runWorldTick(services: WorldTickServices, state: WorldTickState)
         void persistHealthForTick(db, entry.userId, next, entry.shipChoice);
       }
 
+      // Energy regeneration: slow passive regen (0.5 energy/sec)
+      // Note: Energy is stored in DB player.resources.scrap, not in presence
+      // Regeneration happens via consumeEnergy with negative amount (hack)
+      const ENERGY_REGEN_PER_SEC = 0.5;
+      for (const entry of presence.presence.values()) {
+        if (entry.isDead || entry.sectorId !== sector.id) continue;
+        const last = Number(entry.lastEnergyRegenAt ?? 0) || 0;
+        if (now - last < 1000) continue;
+        entry.lastEnergyRegenAt = now;
+        
+        // Async regen via player service (fire and forget)
+        void regenEnergyForPlayer(db, entry.userId, ENERGY_REGEN_PER_SEC);
+      }
+
       for (const entry of presence.presence.values()) {
         if (entry.isDead || entry.sectorId !== sector.id) continue;
         const pits = sector.world.gravityPits || [];
@@ -309,6 +323,25 @@ export function runWorldTick(services: WorldTickServices, state: WorldTickState)
     }
   } catch (err) {
     console.error("World tick error:", err);
+  }
+}
+
+/** Regenerate energy for a player (passive regen). */
+async function regenEnergyForPlayer(db: DbService, userId: number, amount: number): Promise<void> {
+  try {
+    const player = await db.getPlayerByUserId(userId);
+    if (!player) return;
+    
+    const resources = { ...player.resources };
+    const level = player.level ?? 1;
+    const maxEnergy = 10 + Math.floor(Math.max(0, level - 1) / 3);
+    
+    if (resources.scrap >= maxEnergy) return;
+    
+    resources.scrap = Math.min(maxEnergy, resources.scrap + amount);
+    await db.updatePlayer(userId, { resources });
+  } catch (err) {
+    // Silent fail for regen
   }
 }
 

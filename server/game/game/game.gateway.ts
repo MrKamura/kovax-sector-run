@@ -173,6 +173,9 @@ export class GameGateway {
     (ws as GameSocket).sectorId = assignedSector.id;
     (ws as GameSocket).user = user;
 
+    // FORCE RESPAWN: ensure sector has enough pickups (fixes stale sectors with old MAX_PICKUPS)
+    sectorService.ensureWorldPopulationForSector(assignedSector);
+
     if (existingPresence) {
       const stats = playerStatsForLevel(level, existingPresence.shipChoice);
       maxHealth = maxHealth || stats.maxHealth;
@@ -217,21 +220,23 @@ export class GameGateway {
 
     // Load appearance from DB; recompute if missing or lagging level (e.g. rift at 100).
     let appearance = existingPresence?.appearance ?? null;
-    if (!appearance || appearanceOutOfSyncWithLevel(appearance, level)) {
-      const row = await db.getPlayerByUserId(user.id);
-      appearance = parseKeeperAppearance(row?.appearance);
-      if (!appearance || appearanceOutOfSyncWithLevel(appearance, level)) {
-        appearance = await computeAppearanceForUser(
-          { db, tournament: this.services!.tournament },
-          user.id,
-          level
-        );
-        try {
-          await db.updatePlayer(user.id, { appearance });
-        } catch (err) {
-          console.error("Failed to save appearance on connect:", err);
-        }
+    // FORCE RECALCULATION: always recompute appearance on connect to ensure
+    // latest sizeTierFromLevel() thresholds are applied (fixes stale cached tier).
+    {
+      console.log(`[KeeperAppearance] Force recalculating for user ${user.id} at level ${level}`);
+      const freshAppearance = await computeAppearanceForUser(
+        { db, tournament: this.services!.tournament },
+        user.id,
+        level
+      );
+      console.log(`[KeeperAppearance] Fresh appearance:`, freshAppearance);
+      try {
+        await db.updatePlayer(user.id, { appearance: freshAppearance });
+        console.log(`[KeeperAppearance] Saved to DB`);
+      } catch (err) {
+        console.error("Failed to save appearance on connect:", err);
       }
+      appearance = freshAppearance;
     }
 
     const entry: PresenceEntry = {

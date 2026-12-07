@@ -21,6 +21,15 @@ import {
 } from "./routes/player.routes";
 import { handleMutation, handleSkills } from "./routes/skill.routes";
 import {
+  handleAchievementsList,
+  handleAchievementClaim,
+  handleLoginStreakGet,
+  handleLoginStreakClaim,
+  handleLoginStreakFreeze,
+  handleOfflineProgressPreview,
+  handleOfflineProgressClaim,
+} from "./routes/retention.routes";
+import {
   handleDevBotsGet,
   handleDevBotsRestart,
   handleDevBotsStart,
@@ -28,6 +37,12 @@ import {
   handleDevBotMove,
   handleDevSaveAppearance,
 } from "./routes/dev.routes";
+import {
+  handlePushSubscribe,
+  handlePushUnsubscribe,
+  handlePushVapidKey,
+  handlePushTest,
+} from "./routes/push.routes";
 
 /** Full game services (bootstrap passes createGameServices()). */
 export type RestContext = GameServices;
@@ -63,12 +78,23 @@ const ROUTES: Route[] = [
   { path: "/api/user/nickname", method: "POST", handler: handleNickname },
   { path: "/api/user/settings", method: "POST", handler: handleSettings },
   { path: "/api/user/ship", method: "POST", handler: handleShip },
+  { path: "/api/achievements", method: "GET", handler: handleAchievementsList },
+  { path: "/api/achievements/claim", method: "POST", handler: handleAchievementClaim },
+  { path: "/api/login-streak", method: "GET", handler: handleLoginStreakGet },
+  { path: "/api/login-streak/claim", method: "POST", handler: handleLoginStreakClaim },
+  { path: "/api/login-streak/freeze", method: "POST", handler: handleLoginStreakFreeze },
+  { path: "/api/offline-progress", method: "GET", handler: handleOfflineProgressPreview },
+  { path: "/api/offline-progress/claim", method: "POST", handler: handleOfflineProgressClaim },
   { path: "/api/dev/bots", method: "GET", handler: handleDevBotsGet },
   { path: "/api/dev/bots/start", method: "POST", handler: handleDevBotsStart },
   { path: "/api/dev/bots/stop", method: "POST", handler: handleDevBotsStop },
   { path: "/api/dev/bots/restart", method: "POST", handler: handleDevBotsRestart },
   { path: "/api/dev/bots/move", method: "POST", handler: handleDevBotMove },
   { path: "/api/dev/keeper/appearance", method: "POST", handler: handleDevSaveAppearance },
+  { path: "/api/push/subscribe", method: "POST", handler: handlePushSubscribe },
+  { path: "/api/push/subscribe", method: "DELETE", handler: handlePushUnsubscribe },
+  { path: "/api/push/vapid-key", method: "GET", handler: handlePushVapidKey },
+  { path: "/api/push/test", method: "POST", handler: handlePushTest },
 ];
 
 const resolveAuth = async (

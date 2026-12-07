@@ -13,6 +13,15 @@
 - **Build:** `yarn build` = `vite build` (→ `client-dist/`) + `tsc -p server/tsconfig.json` (→ `server/dist/`)
 - **Prod:** `server/static.ts` serves `client-dist/` (SPA fallback to `index.html`; hashed `/assets/*` immutable, `index.html` no-cache)
 
+## PWA
+
+- **Plugin:** `vite-plugin-pwa` (Workbox `generateSW`), config in `vite.config.mts`
+- **Register:** `virtual:pwa-register` in `src/main.tsx` — auto-update on refresh
+- **Manifest:** generated from Vite config; icons in `public/` (placeholder PNGs)
+- **Icon generator:** `node scripts/generate-pwa-icons.js` — creates solid-color placeholder PNGs; replace with real art later
+- **Offline:** precaches all JS/CSS/HTML/images; API calls use NetworkFirst (5-min cache); `/api` and `/ws` are excluded from navigate fallback
+- **Dev:** PWA enabled in dev mode (`devOptions.enabled: true`) for testing
+
 ## Orchestration
 
 `src/App.tsx`:
@@ -35,6 +44,7 @@ Styles: `src/page.module.css`. UI constants: `src/constants.ts`.
 - Auth: delegates to `src/store/slices/authSlice.ts` (`loadSession`, `login`, `logout`, `register`, `setNickname`)
 - Player: delegates to `src/store/slices/playerSlice.ts` (`loadPlayer`, `applyPlayerUpdate`, mutation/skill REST, death/respawn, `triggerSkillSlot`)
 - UI: delegates to `src/store/slices/uiSlice.ts` (quests, sector info, exit countdown, kill flash, vengeance, hunted, keeper appearance)
+- Retention: delegates to `src/store/slices/retentionSlice.ts` (achievements, login streak, offline progress, reward popups, push notifications)
 - `user`, `player`
 - Skills / mutations / cooldowns
 - Death, vengeance, hunted
@@ -82,7 +92,7 @@ Global WS for UI buttons: unified module `src/lib/globalSocket.ts` exports `getG
 
 ## UI components (`src/components/`)
 
-PlayerPanel, QuestPanel, QuestButton, ChatPanel, SettingsMenu, TournamentButton, MutationButton, SectorButton (lower-grade travel), Death/LevelUp/Exit/QuestComplete overlays, TutorialOverlay, Splash, IntroStory, Nickname screen. **Removed**: Ship/keeper select UI components (ShipSelectScreen, ShipChoiceCard) — base `keeper19` only. **Cleaned**: `SettingsMenu.tsx.bak` deleted (dead code).
+PlayerPanel, QuestPanel, QuestButton, ChatPanel, SettingsMenu, TournamentButton, MutationButton, SectorButton (lower-grade travel), Death/LevelUp/Exit/QuestComplete overlays, TutorialOverlay, Splash, IntroStory, Nickname screen, **AchievementPanel** (category-filtered achievement list with progress bars), **LoginRewardPopup** (daily streak reward), **OfflineRewardPopup** (offline resource accumulation), **Push notification card** (lobby info card for managing browser push notifications with permission request, subscribe/unsubscribe). **Removed**: Ship/keeper select UI components (ShipSelectScreen, ShipChoiceCard) — base `keeper19` only. **Cleaned**: `SettingsMenu.tsx.bak` deleted (dead code).
 
 HUD alerts: Quest `!` only when a quest can be started now; Mutation `!` when a skill can be bought/upgraded (affordable) — those skills are highlighted in the panel. WS for HUD: `getCurrentSocket()` from `src/lib/globalSocket.ts` (OPEN only).
 

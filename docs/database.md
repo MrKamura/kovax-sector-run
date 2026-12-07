@@ -60,7 +60,7 @@ Access layer: `DbService` (`getPlayerByUserId`, `createPlayer`, `updatePlayer`, 
 
 Error `column created_at does not exist` on `daily_quests` → apply `016`.
 
-### All migrations (001–016)
+### All migrations (001–030)
 
 | File | What it does |
 |------|--------------|
@@ -81,6 +81,12 @@ Error `column created_at does not exist` on `daily_quests` → apply `016`.
 | `015_add_player_mutations.sql` | players.mutations JSONB |
 | `016_add_daily_quests_timestamps.sql` | daily_quests created_at/updated_at |
 | `024_remove_legacy_sector_ids.sql` | delete L1…L5; remap players/quests/chat to L*-01 |
+| `025_add_player_playstyle.sql` | players.playstyle JSONB |
+| `026_add_user_is_admin.sql` | users.is_admin |
+| `027_add_player_appearance.sql` | players.appearance JSONB + GIN index |
+| `028_add_achievements.sql` | achievements catalog + user_achievements table, 30 seeded achievements |
+| `029_add_login_streaks.sql` | user_login_streaks table (streak tracking) |
+| `030_add_offline_progress.sql` | players.last_offline_progress_at column |
 
 ### New migration checklist
 

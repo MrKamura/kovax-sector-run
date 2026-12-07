@@ -123,12 +123,12 @@ const ARCHETYPE_TINT: Record<KeeperArchetype, number> = {
 
 export function sizeTierFromLevel(level: number): KeeperSizeTier {
   const lv = Math.max(1, Math.min(KEEPER_MONSTER_LEVEL, Math.floor(level || 1)));
-  if (lv >= KEEPER_MONSTER_LEVEL) return 6; // full monster transformation
-  if (lv >= 40) return 5;
-  if (lv >= 20) return 4;
-  if (lv >= 9) return 3;
-  if (lv >= 3) return 2;
-  return 1;
+  if (lv >= KEEPER_MONSTER_LEVEL) return 6; // Разлом — только 100 уровень
+  if (lv >= 65) return 5; // Реликт: 65–99
+  if (lv >= 49) return 4; // Веретено: 49–64
+  if (lv >= 33) return 3; // Венец: 33–48
+  if (lv >= 17) return 2; // Росток: 17–32
+  return 1; // Циста: 1–16
 }
 
 function levelOf(skillLevels: Record<string, number>, id: string): number {

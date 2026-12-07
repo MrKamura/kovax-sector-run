@@ -751,6 +751,8 @@ const createSpaceArenaScene = (
         localPilotName: pilotName,
         localHealth: this.health,
         localMaxHealth: this.maxHealth,
+        localEnergy: store.player?.resources?.scrap ?? 0,
+        localMaxEnergy: 10 + Math.floor(Math.max(0, (store.player?.level ?? 1) - 1) / 3),
         localAppearanceTint: appearance?.tint,
         localAppearanceScale:
           typeof this.player.scaleX === "number" ? this.player.scaleX : undefined,

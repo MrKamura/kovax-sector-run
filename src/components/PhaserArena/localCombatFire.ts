@@ -70,12 +70,13 @@ export interface LocalCombatFireContext {
     playEnemyHitSound: () => void;
     startContinuousLaserSound: (volume: number) => void;
     stopContinuousLaserSound: () => void;
+    playLightningCrackSound: () => void;
   };
   isChatInputFocused: () => boolean;
   isInvulnerable: () => boolean;
   isInsideSafeZone: (zone: WorldState["safeZone"], x: number, y: number) => boolean;
   lastWorldSafeZone: WorldState["safeZone"];
-  sendWorldAction: (action: string, payload: any) => void;
+  sendWorldAction: (action: string, payload: Record<string, unknown>) => void;
   /** @deprecated Prefer setArena3dWhips — kept for legacy straight beams. */
   setArena3dBeamSegments?: (
     beams: Array<{
@@ -485,7 +486,101 @@ export function handleLocalCombatFire(context: LocalCombatFireContext): void {
     }
   }
 
-  // --- Tap whip strike ---
+  // --- Whip attack: HOLD space for continuous tentacles ---
+  // CHANGED: Now uses hold instead of tap for main attack
+  const isHoldingFire =
+    mobileState.enabled
+      ? mobileState.fireHeld
+      : spaceKey && spaceKey.isDown;
+
+  // Energy cost for basic whip attack (per 150ms tick)
+  // Reduced from 1 to 0.33 (≈2.2 energy/sec instead of 6.7)
+  const WHIP_ENERGY_COST = 0.33;
+
+  if (isHoldingFire && !isContinuousLaser) {
+    // Check energy before attacking
+    const currentEnergy = gameStore.getState().player?.resources?.scrap ?? 0;
+    if (currentEnergy < WHIP_ENERGY_COST) {
+      // Not enough energy — show error and skip attack
+      gameStore.setState({ error: "Недостаточно энергии для атаки щупальцами." });
+      return;
+    }
+
+    // Continuous whip attack while holding
+    const wrapTargets = collectWrapTargets(
+      context,
+      originX,
+      originY,
+      beamAngle,
+      WHIP_LENGTH,
+      TAP_WHIP_COUNT
+    );
+    
+    lean = Math.max(lean, 0.75);
+    
+    for (let i = 0; i < TAP_WHIP_COUNT; i++) {
+      const half = (TAP_WHIP_COUNT - 1) / 2;
+      const rootOff = TAP_WHIP_COUNT <= 1 ? 0 : (i - half) * 5;
+      const target =
+        wrapTargets.length > 0
+          ? wrapTargets[i % wrapTargets.length]
+          : null;
+      
+      published.push({
+        points: buildWhipPoints(
+          originX,
+          originY,
+          beamAngle + tapSpreads(TAP_WHIP_COUNT)[i],
+          WHIP_LENGTH,
+          i,
+          1,
+          now,
+          rootOff,
+          target
+        ),
+        color: tint,
+        opacity: 0.95,
+        width: 4.5, // THICKER for better visibility
+      });
+    }
+    
+    // Hit scan every 150ms while holding
+    if (now - lastContinuousLaserHitAt >= 150) {
+      context.setLastContinuousLaserHitAt(now);
+      const baseDamage = gameStore.getState().player?.damage ?? 18;
+      const damage = Math.floor(baseDamage * 0.6); // 60% damage for held attack
+      hitScanWhips(
+        context,
+        originX,
+        originY,
+        beamAngle,
+        tapSpreads(TAP_WHIP_COUNT),
+        WHIP_LENGTH,
+        damage,
+        false
+      );
+      // Consume energy for the attack
+      gameStore.getState().consumeEnergy(WHIP_ENERGY_COST);
+    }
+    
+    // Play attack animation + lightning crack sound
+    if (!context.continuousLaserSfxOn) {
+      player.play(getShipAttackAnim(choice), true);
+      audioManager.playLightningCrackSound();
+      context.setContinuousLaserSfxOn(true);
+    }
+  } else if (!isHoldingFire && context.continuousLaserSfxOn) {
+    // Stop sound when released
+    clearPhaserBeamGraphics(context);
+    if (context.continuousLaserSfxOn) {
+      audioManager.stopContinuousLaserSound();
+      context.setContinuousLaserSfxOn(false);
+    }
+  }
+
+  // --- Tap whip strike (REMOVED - now using hold) ---
+  // Keeping this block commented out for reference
+  /*
   const fireFromMobile =
     mobileState.enabled &&
     (mobileState.fireJustPressed ||
@@ -548,8 +643,9 @@ export function handleLocalCombatFire(context: LocalCombatFireContext): void {
       }
     }
   }
+  */
 
-  // Animate / resolve active tap strike
+  // Animate / resolve active tap strike (DISABLED - using hold attack now)
   const strike = context.whipStrike;
   if (strike) {
     const elapsed = now - strike.startedAt;

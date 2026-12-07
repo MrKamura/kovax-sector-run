@@ -1,12 +1,14 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useGameStore } from "@/store/gameStore";
 import { KeeperPreview3D } from "./KeeperPreview3D";
 import { KeeperEvolutionPanel } from "./KeeperEvolutionPanel";
 import { BotsDevPanel } from "./BotsDevPanel";
 import { SettingsMenu } from "./SettingsMenu";
+import { AchievementPanel } from "./AchievementPanel";
+import { LoginRewardPopup } from "./LoginRewardPopup";
+import { OfflineRewardPopup } from "./OfflineRewardPopup";
 import {
   computeKeeperAppearance,
-  parseKeeperAppearance,
   KEEPER_SIZE_TIER_LABELS,
   isMonsterForm,
 } from "../../server/game/shared/keeperAppearance";
@@ -28,14 +30,48 @@ export function LobbyScreen({ onPlay }: LobbyScreenProps) {
   const setSfxVolume = useGameStore((s) => s.setSfxVolume);
   const logout = useGameStore((s) => s.logout);
 
+  // Retention slice
+  const loginStreak = useGameStore((s) => s.loginStreak);
+  const offlineProgress = useGameStore((s) => s.offlineProgress);
+  const achievements = useGameStore((s) => s.achievements);
+  const pendingLoginReward = useGameStore((s) => s.pendingLoginReward);
+  const pendingOfflineReward = useGameStore((s) => s.pendingOfflineReward);
+  const claimLoginReward = useGameStore((s) => s.claimLoginReward);
+  const claimOfflineProgress = useGameStore((s) => s.claimOfflineProgress);
+  const loadLoginStreak = useGameStore((s) => s.loadLoginStreak);
+  const loadOfflineProgress = useGameStore((s) => s.loadOfflineProgress);
+  const loadAchievements = useGameStore((s) => s.loadAchievements);
+  const clearPendingLoginReward = useGameStore((s) => s.clearPendingLoginReward);
+  const clearPendingOfflineReward = useGameStore((s) => s.clearPendingOfflineReward);
+
+  // Push notification state
+  const pushPermission = useGameStore((s) => s.pushPermission);
+  const pushSubscribed = useGameStore((s) => s.pushSubscribed);
+  const requestPushPermission = useGameStore((s) => s.requestPushPermission);
+  const subscribePush = useGameStore((s) => s.subscribePush);
+  const unsubscribePush = useGameStore((s) => s.unsubscribePush);
+  const loadPushState = useGameStore((s) => s.loadPushState);
+
+  const [achievementsOpen, setAchievementsOpen] = useState(false);
   const [evolutionPanelOpen, setEvolutionPanelOpen] = useState(false);
   const [botsPanelOpen, setBotsPanelOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
 
+  // Load retention data on mount
+  useEffect(() => {
+    void loadLoginStreak();
+    void loadOfflineProgress();
+    void loadAchievements();
+    void claimLoginReward(); // Auto-claim daily reward
+    void loadPushState();
+  }, []);
+
+  const unlockedCount = achievements.filter(a => a.unlocked).length;
+  const totalCount = achievements.length || 30;
+
   // Prefer store/API appearance (same as Arena3D presence); never invent empty-playstyle look.
   const appearance =
     keeperAppearance ??
-    parseKeeperAppearance(player?.appearance) ??
     (player && user
       ? computeKeeperAppearance(
           player.level ?? 1,
@@ -54,9 +90,17 @@ export function LobbyScreen({ onPlay }: LobbyScreenProps) {
   return (
     <div className={styles.lobbyContainer}>
       <div className={styles.lobbyCard}>
+        {/* Header with streak */}
         <div className={styles.lobbyHeader}>
           <p className={styles.lobbyGameTitle}>{GAME_TITLE}</p>
-          <h1 className={styles.lobbyTitle}>Лобби</h1>
+          <div className={styles.lobbyHeaderRow}>
+            <h1 className={styles.lobbyTitle}>Лобби</h1>
+            {loginStreak && loginStreak.currentStreak > 0 && (
+              <div className={styles.lobbyStreakBadge}>
+                🔥 {loginStreak.currentStreak}
+              </div>
+            )}
+          </div>
           <div className={styles.lobbyNickname}>{user?.nickname ?? "—"}</div>
         </div>
 
@@ -120,8 +164,100 @@ export function LobbyScreen({ onPlay }: LobbyScreenProps) {
               </>
             )}
           </div>
+
+          {/* Quick info cards */}
+          <div className={styles.lobbyInfoCards}>
+            {/* Login streak card */}
+            <div className={styles.lobbyInfoCard} onClick={() => {}}>
+              <div className={styles.lobbyInfoCardIcon}>🔥</div>
+              <div className={styles.lobbyInfoCardBody}>
+                <div className={styles.lobbyInfoCardTitle}>Ежедневный вход</div>
+                <div className={styles.lobbyInfoCardValue}>
+                  {loginStreak?.currentStreak ?? 0} дней
+                </div>
+                {loginStreak?.canClaimToday && (
+                  <button className={styles.lobbyInfoCardButton} onClick={(e) => { e.stopPropagation(); void claimLoginReward(); }}>
+                    Забрать
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Achievements card */}
+            <div className={styles.lobbyInfoCard} onClick={() => setAchievementsOpen(true)}>
+              <div className={styles.lobbyInfoCardIcon}>🏆</div>
+              <div className={styles.lobbyInfoCardBody}>
+                <div className={styles.lobbyInfoCardTitle}>Достижения</div>
+                <div className={styles.lobbyInfoCardValue}>
+                  {unlockedCount}/{totalCount}
+                </div>
+                <div className={styles.lobbyInfoCardProgress}>
+                  <div className={styles.lobbyInfoCardProgressFill} style={{ width: `${(unlockedCount / totalCount) * 100}%` }} />
+                </div>
+              </div>
+            </div>
+
+            {/* Offline progress card */}
+            {offlineProgress && (
+              <div className={styles.lobbyInfoCard} onClick={() => {}}>
+                <div className={styles.lobbyInfoCardIcon}>⏰</div>
+                <div className={styles.lobbyInfoCardBody}>
+                  <div className={styles.lobbyInfoCardTitle}>Оффлайн-прогресс</div>
+                  <div className={styles.lobbyInfoCardValue}>
+                    {offlineProgress.scrapEarned} скрапа, {offlineProgress.tokensEarned} токенов
+                  </div>
+                  <button className={styles.lobbyInfoCardButton} onClick={(e) => { e.stopPropagation(); void claimOfflineProgress(); }}>
+                    Забрать
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Push notification card */}
+            {pushPermission !== "unsupported" && (
+              <div className={styles.lobbyInfoCard}>
+                <div className={styles.lobbyInfoCardIcon}>🔔</div>
+                <div className={styles.lobbyInfoCardBody}>
+                  <div className={styles.lobbyInfoCardTitle}>Уведомления</div>
+                  <div className={styles.lobbyInfoCardValue}>
+                    {pushPermission === "granted" 
+                      ? (pushSubscribed ? "Включены" : "Разрешены")
+                      : pushPermission === "denied"
+                        ? "Заблокированы"
+                        : "Не включены"}
+                  </div>
+                  {pushPermission === "default" && (
+                    <button 
+                      className={styles.lobbyInfoCardButton}
+                      onClick={() => void requestPushPermission()}
+                    >
+                      Включить
+                    </button>
+                  )}
+                  {pushPermission === "granted" && !pushSubscribed && (
+                    <button 
+                      className={styles.lobbyInfoCardButton}
+                      onClick={() => void subscribePush()}
+                    >
+                      Подписаться
+                    </button>
+                  )}
+                  {pushPermission === "granted" && pushSubscribed && (
+                    <button 
+                      className={styles.lobbyInfoCardButton}
+                      onClick={() => void unsubscribePush()}
+                      style={{ background: "linear-gradient(135deg, #ff6b6b, #ee5a5a)" }}
+                    >
+                      Отключить
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
         </div>
 
+        {/* Action buttons */}
         <div className={styles.lobbyActions}>
           <button
             type="button"
@@ -164,6 +300,17 @@ export function LobbyScreen({ onPlay }: LobbyScreenProps) {
           </button>
         </div>
       </div>
+
+      {/* Modals */}
+      {achievementsOpen && (
+        <AchievementPanel onClose={() => setAchievementsOpen(false)} />
+      )}
+      {pendingLoginReward && (
+        <LoginRewardPopup reward={pendingLoginReward} onClose={clearPendingLoginReward} />
+      )}
+      {pendingOfflineReward && (
+        <OfflineRewardPopup reward={pendingOfflineReward} onClose={clearPendingOfflineReward} />
+      )}
 
       {botsPanelOpen && user?.isAdmin && (
         <BotsDevPanel onClose={() => setBotsPanelOpen(false)} />

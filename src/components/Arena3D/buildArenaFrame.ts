@@ -7,6 +7,7 @@ import type {
   ArenaFrameState,
   FrameBeam,
   FrameBillboard,
+  FrameEnergyBar,
   FrameHealthBar,
   FrameKeeperAppearance,
   FrameLabel,
@@ -121,6 +122,8 @@ export type ArenaFrameSource = {
   localPilotName?: string | null;
   localHealth?: number;
   localMaxHealth?: number;
+  localEnergy?: number;
+  localMaxEnergy?: number;
   localAppearanceTint?: number;
   localAppearanceScale?: number;
   otherPlayers?: Map<number, OtherPlayerEntry> | Iterable<[number, OtherPlayerEntry]>;
@@ -278,6 +281,7 @@ export function buildArenaFrame(src: ArenaFrameSource): ArenaFrameState {
   const beams: FrameBeam[] = [];
   const whips: FrameWhip[] = [];
   const healthBars: FrameHealthBar[] = [];
+  const energyBars: FrameEnergyBar[] = [];
   const labels: FrameLabel[] = [];
 
   // Stream only the camera window — off-screen entities never enter Three pools.
@@ -337,6 +341,19 @@ export function buildArenaFrame(src: ArenaFrameSource): ArenaFrameState {
         color: hp / maxH < 0.25 ? 0xcc3333 : 0x35d06a,
         opacity: 0.35,
         height: 2,
+      });
+    }
+
+    // Energy bar for local player
+    const energy = src.localEnergy ?? 0;
+    const maxEnergy = src.localMaxEnergy ?? 10;
+    if (maxEnergy > 0) {
+      energyBars.push({
+        id: "local-energy",
+        x: local.x,
+        y: local.y - 62,
+        ratio: Math.max(0, Math.min(1, energy / maxEnergy)),
+        low: energy / maxEnergy < 0.2,
       });
     }
 
@@ -631,5 +648,6 @@ export function buildArenaFrame(src: ArenaFrameSource): ArenaFrameState {
         : null,
     labels,
     healthBars,
+    energyBars,
   };
 }
