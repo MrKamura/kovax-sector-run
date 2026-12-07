@@ -43,6 +43,12 @@ import {
   handlePushVapidKey,
   handlePushTest,
 } from "./routes/push.routes";
+import {
+  handleBaseGet,
+  handleBaseUpgrade,
+  handleBaseModuleUpgrade,
+  handleBaseView,
+} from "./routes/base.routes";
 
 /** Full game services (bootstrap passes createGameServices()). */
 export type RestContext = GameServices;
@@ -95,6 +101,10 @@ const ROUTES: Route[] = [
   { path: "/api/push/subscribe", method: "DELETE", handler: handlePushUnsubscribe },
   { path: "/api/push/vapid-key", method: "GET", handler: handlePushVapidKey },
   { path: "/api/push/test", method: "POST", handler: handlePushTest },
+  { path: "/api/base", method: "GET", handler: handleBaseGet },
+  { path: "/api/base/upgrade", method: "POST", handler: handleBaseUpgrade },
+  { path: "/api/base/module/upgrade", method: "POST", handler: handleBaseModuleUpgrade },
+  { path: "/api/base/view", method: "GET", handler: handleBaseView },
 ];
 
 const resolveAuth = async (

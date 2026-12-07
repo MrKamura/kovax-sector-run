@@ -746,6 +746,7 @@ const createSpaceArenaScene = (
         focusY: this.player.y,
         mapWidth: this.sectorMapWidth,
         mapHeight: this.sectorMapHeight,
+        sectorLevel: this.currentSectorLevel,
         localPlayer: this.player,
         localShipChoice: store.user?.shipChoice ?? null,
         localPilotName: pilotName,

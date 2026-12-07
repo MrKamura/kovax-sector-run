@@ -4,6 +4,8 @@ import type {
   KeeperArchetype,
   KeeperSizeTier,
 } from "../../../server/game/shared/keeperAppearance";
+import { getCystTexture } from "./createCystTexture";
+import { createFresnelMaterial } from "./createFresnelMaterial";
 
 export type KeeperMeshAppearance = {
   sizeTier: KeeperSizeTier;
@@ -236,11 +238,16 @@ function buildCyst(ctx: BodyCtx): Anchor {
   const veinColor = new THREE.Color(0x4eecd4).lerp(glowColor, 0.3);
 
   // === LAYER 1: Outer membrane (double shell) ===
-  // Inner shell — thicker, more opaque
+  // Inner shell — thicker, more opaque, with procedural texture
   const innerShellGeo = new THREE.SphereGeometry(0.30, 20, 16);
   deformSphereOrganic(innerShellGeo, seed, 0.15, 0.88);
+  
+  // Get procedural texture for this seed
+  const cystTexture = getCystTexture(seed);
+  
   const innerShellMat = new THREE.MeshPhysicalMaterial({
     color: deepColor,
+    map: cystTexture, // Apply procedural texture
     transparent: true,
     opacity: 0.55,
     roughness: 0.35,
@@ -254,26 +261,25 @@ function buildCyst(ctx: BodyCtx): Anchor {
   const innerShell = new THREE.Mesh(innerShellGeo, innerShellMat);
   innerShell.position.y = 0.16;
   innerShell.scale.set(1, 0.92, 1);
+  innerShell.userData.isBreathing = true; // Mark for breathing animation
   ctx.root.add(innerShell);
 
-  // Outer shell — thinner, more transparent, slightly larger
+  // Outer shell — thinner, more transparent, with fresnel edge glow
   const outerShellGeo = new THREE.SphereGeometry(0.36, 18, 14);
   deformSphereOrganic(outerShellGeo, seed + 50, 0.10, 0.85);
-  const outerShellMat = new THREE.MeshPhysicalMaterial({
-    color: baseColor,
-    transparent: true,
-    opacity: 0.22,
-    roughness: 0.15,
-    metalness: 0.0,
-    transmission: 0.7,
-    thickness: 0.4,
-    side: THREE.DoubleSide,
-    depthWrite: false,
+  
+  // Use fresnel material for edge glow effect
+  const fresnelColor = new THREE.Color(0x7ee0ff); // Cyan glow
+  const outerShellMat = createFresnelMaterial(baseColor, fresnelColor, {
+    opacity: 0.3,
+    fresnelPower: 2.5,
+    fresnelIntensity: 1.2,
   });
   ctx.mats.push(outerShellMat);
   const outerShell = new THREE.Mesh(outerShellGeo, outerShellMat);
   outerShell.position.y = 0.16;
   outerShell.scale.set(1, 0.88, 1);
+  outerShell.userData.isBreathing = true; // Mark for breathing animation
   ctx.root.add(outerShell);
 
   // === LAYER 2: Pulsing crystalline core ===
@@ -1329,14 +1335,31 @@ export function tickKeeperMesh(
   
   // Cyst bobbing animation (gentle up/down when moving)
   const isCyst = root.userData.isCyst === true;
-  if (isCyst && moving > 0.1) {
-    const bobPhase = spin * 3.5;
-    const bobAmount = moving * 0.015;
-    root.position.y = Math.sin(bobPhase) * bobAmount;
+  if (isCyst) {
+    // Breathing animation (always active, even when still)
+    const breathePhase = spin * 1.2;
+    const breatheAmount = 0.02 + Math.sin(breathePhase) * 0.01;
     
-    // Gentle tilt in movement direction
-    const tiltPhase = spin * 2.8;
-    root.rotation.z = Math.sin(tiltPhase) * moving * 0.03;
+    // Apply breathing to shells marked with isBreathing
+    root.traverse((obj) => {
+      if (obj.userData.isBreathing && obj.scale) {
+        const baseScale = obj.userData.baseScale || obj.scale.x;
+        if (!obj.userData.baseScale) obj.userData.baseScale = baseScale;
+        const newScale = baseScale * (1 + breatheAmount);
+        obj.scale.set(newScale, newScale * 0.92, newScale);
+      }
+    });
+    
+    // Bobbing when moving
+    if (moving > 0.1) {
+      const bobPhase = spin * 3.5;
+      const bobAmount = moving * 0.015;
+      root.position.y = Math.sin(bobPhase) * bobAmount;
+      
+      // Gentle tilt in movement direction
+      const tiltPhase = spin * 2.8;
+      root.rotation.z = Math.sin(tiltPhase) * moving * 0.03;
+    }
   }
   
   anim.tail.forEach((seg, i) => {
@@ -1364,14 +1387,19 @@ export function tickKeeperMesh(
       t.userData.baseRotZ = t.rotation.z;
       t.userData.baseRotX = t.rotation.x;
     }
-    const swayY = Math.sin(phase) * (0.18 + moving * 0.12) * (1 - lean * 0.4);
-    const swayZ = Math.cos(phase * 0.7) * 0.12 * (1 - lean * 0.35);
+    
+    // Micro-movements even when still (for cyst)
+    const microMove = isCyst ? 0.03 : 0;
+    const idlePhase = spin * 0.5 + i * 0.3;
+    
+    const swayY = Math.sin(phase) * (0.18 + moving * 0.12 + microMove) * (1 - lean * 0.4);
+    const swayZ = Math.cos(phase * 0.7) * (0.12 + microMove * 0.5) * (1 - lean * 0.35);
     // Reach forward (+ local lean on X) and flare outward on Z.
     const flare = lean * (0.45 + (i % 3) * 0.12);
-    t.rotation.y = (t.userData.baseRotY as number) + swayY;
+    t.rotation.y = (t.userData.baseRotY as number) + swayY + Math.sin(idlePhase) * microMove;
     t.rotation.z = (t.userData.baseRotZ as number) + swayZ + flare * (i % 2 === 0 ? 1 : -1);
     t.rotation.x =
-      (t.userData.baseRotX as number) - lean * (0.55 + (i % 4) * 0.08);
+      (t.userData.baseRotX as number) - lean * (0.55 + (i % 4) * 0.08) + Math.cos(idlePhase) * microMove;
     
     // Cyst core: pulsate scale when moving
     if (isCyst && moving > 0.1 && t.userData.isCore) {

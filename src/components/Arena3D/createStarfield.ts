@@ -9,6 +9,8 @@ export const STREAM_FLOOR_H = 2800;
 const CELL = 720;
 const WINDOW = 3;
 
+
+
 function hash(ix: number, iz: number, salt: number): number {
   const n = Math.sin(ix * 127.1 + iz * 311.7 + salt * 74.7) * 43758.5453;
   return n - Math.floor(n);
@@ -28,7 +30,7 @@ export type SpaceBackdrop = {
  */
 export function createStarfield(scene: THREE.Scene): SpaceBackdrop {
   const underlayMat = new THREE.MeshBasicMaterial({
-    color: 0x05060c,
+    color: 0x020308,
     side: THREE.DoubleSide,
   });
   const underlay = new THREE.Mesh(
@@ -40,7 +42,7 @@ export function createStarfield(scene: THREE.Scene): SpaceBackdrop {
   scene.add(underlay);
 
   const floorMat = new THREE.MeshBasicMaterial({
-    color: 0x070814,
+    color: 0x03040a,
     side: THREE.DoubleSide,
   });
   const floor = new THREE.Mesh(
@@ -52,25 +54,19 @@ export function createStarfield(scene: THREE.Scene): SpaceBackdrop {
   scene.add(floor);
 
   const starMat = new THREE.PointsMaterial({
-    size: 2.2,
+    size: 1.0,
     sizeAttenuation: true,
     vertexColors: true,
     transparent: true,
-    opacity: 0.95,
-    depthWrite: false,
-  });
-  const lineMat = new THREE.LineBasicMaterial({
-    color: 0x9bb0d0,
-    transparent: true,
-    opacity: 0.28,
+    opacity: 0.85,
     depthWrite: false,
   });
 
   let stars: THREE.Points | null = null;
-  let lines: THREE.LineSegments | null = null;
-  const nebulas: THREE.Mesh[] = [];
   let cellX = Number.NaN;
   let cellZ = Number.NaN;
+  
+  // Simple stars only - no nebulae or galaxies
 
   const clearSky = () => {
     if (stars) {
@@ -78,88 +74,59 @@ export function createStarfield(scene: THREE.Scene): SpaceBackdrop {
       stars.geometry.dispose();
       stars = null;
     }
-    if (lines) {
-      scene.remove(lines);
-      lines.geometry.dispose();
-      lines = null;
-    }
-    for (const n of nebulas) {
-      scene.remove(n);
-      n.geometry.dispose();
-      (n.material as THREE.Material).dispose();
-    }
-    nebulas.length = 0;
   };
 
   const rebuild = (cx: number, cz: number) => {
     clearSky();
     const positions: number[] = [];
     const colors: number[] = [];
-    const linePos: number[] = [];
     const color = new THREE.Color();
 
     for (let iz = cz - WINDOW; iz <= cz + WINDOW; iz++) {
       for (let ix = cx - WINDOW; ix <= cx + WINDOW; ix++) {
-        const count = 14 + Math.floor(hash(ix, iz, 1) * 10);
+        // Base star count (no black holes - uniform distribution)
+        const count = 25 + Math.floor(hash(ix, iz, 1) * 20);
+        
         for (let i = 0; i < count; i++) {
-          const x = (ix + hash(ix, iz, 10 + i)) * CELL;
-          const z = (iz + hash(ix, iz, 40 + i)) * CELL;
+          // Use Poisson-like distribution for more natural spacing
+          const angle = hash(ix, iz, 10 + i) * Math.PI * 2;
+          const radius = Math.sqrt(hash(ix, iz, 20 + i)) * CELL * 0.45;
+          const x = (ix + 0.5) * CELL + Math.cos(angle) * radius;
+          const z = (iz + 0.5) * CELL + Math.sin(angle) * radius;
           const y = 50 + hash(ix, iz, 70 + i) * 320;
           positions.push(x, y, z);
+          
+          // Realistic star colors with more variation
           const bright = hash(ix, iz, 90 + i);
-          if (bright > 0.92) color.setRGB(1, 0.97, 0.9);
-          else if (bright > 0.75) color.setRGB(0.75, 0.85, 1);
-          else if (bright > 0.55) color.setRGB(0.85, 0.82, 1);
-          else color.setRGB(0.55, 0.6, 0.75);
+          const temp = hash(ix, iz, 100 + i); // Star temperature
+          
+          // Special bright stars (supergiants) - very rare
+          if (bright > 0.995) {
+            color.setRGB(1, 1, 1); // Pure white
+          } else if (bright > 0.98) {
+            // Brightest stars
+            color.setRGB(1, 1, 0.98);
+          } else if (bright > 0.92) {
+            // Bright blue-white
+            color.setRGB(0.95, 0.97, 1);
+          } else if (bright > 0.8) {
+            // Medium white-yellow
+            if (temp > 0.7) {
+              color.setRGB(1, 0.98, 0.9); // Yellow-white
+            } else {
+              color.setRGB(0.95, 0.95, 1); // White
+            }
+          } else if (bright > 0.6) {
+            // Dimmer stars
+            color.setRGB(0.8, 0.85, 0.95);
+          } else if (bright > 0.3) {
+            // Faint stars
+            color.setRGB(0.6, 0.65, 0.75);
+          } else {
+            // Very faint background stars
+            color.setRGB(0.4, 0.45, 0.55);
+          }
           colors.push(color.r, color.g, color.b);
-        }
-
-        // Constellation: a short chain of brighter stars in some cells.
-        if (hash(ix, iz, 2) > 0.62) {
-          const n = 4 + Math.floor(hash(ix, iz, 3) * 3);
-          const pts: THREE.Vector3[] = [];
-          let px = (ix + 0.5) * CELL;
-          let pz = (iz + 0.5) * CELL;
-          const py = 140 + hash(ix, iz, 4) * 80;
-          for (let k = 0; k < n; k++) {
-            px += (hash(ix, iz, 200 + k) - 0.5) * CELL * 0.55;
-            pz += (hash(ix, iz, 300 + k) - 0.5) * CELL * 0.55;
-            const y = py + (hash(ix, iz, 400 + k) - 0.5) * 40;
-            pts.push(new THREE.Vector3(px, y, pz));
-            positions.push(px, y, pz);
-            color.setRGB(0.92, 0.95, 1);
-            colors.push(color.r, color.g, color.b);
-          }
-          for (let k = 1; k < pts.length; k++) {
-            const a = pts[k - 1]!;
-            const b = pts[k]!;
-            linePos.push(a.x, a.y, a.z, b.x, b.y, b.z);
-          }
-          // Occasional extra link so it reads as a figure, not only a polyline.
-          if (pts.length >= 4 && hash(ix, iz, 5) > 0.5) {
-            const a = pts[1]!;
-            const b = pts[3]!;
-            linePos.push(a.x, a.y, a.z, b.x, b.y, b.z);
-          }
-        }
-
-        if (hash(ix, iz, 6) > 0.78) {
-          const nebulaMat = new THREE.MeshBasicMaterial({
-            color: new THREE.Color().setHSL(hash(ix, iz, 7), 0.45, 0.45),
-            transparent: true,
-            opacity: 0.045 + hash(ix, iz, 8) * 0.04,
-            depthWrite: false,
-            blending: THREE.AdditiveBlending,
-            side: THREE.DoubleSide,
-          });
-          const disc = new THREE.Mesh(
-            new THREE.CircleGeometry(180 + hash(ix, iz, 9) * 260, 20),
-            nebulaMat
-          );
-          disc.rotation.x = -Math.PI / 2;
-          disc.position.set((ix + 0.5) * CELL, 18, (iz + 0.5) * CELL);
-          scene.add(disc);
-          nebulas.push(disc);
         }
       }
     }
@@ -170,14 +137,6 @@ export function createStarfield(scene: THREE.Scene): SpaceBackdrop {
     stars = new THREE.Points(geo, starMat);
     stars.frustumCulled = false;
     scene.add(stars);
-
-    if (linePos.length) {
-      const lg = new THREE.BufferGeometry();
-      lg.setAttribute("position", new THREE.Float32BufferAttribute(linePos, 3));
-      lines = new THREE.LineSegments(lg, lineMat);
-      lines.frustumCulled = false;
-      scene.add(lines);
-    }
   };
 
   const update = (focusX: number, focusZ: number) => {
@@ -198,7 +157,6 @@ export function createStarfield(scene: THREE.Scene): SpaceBackdrop {
     dispose: () => {
       clearSky();
       starMat.dispose();
-      lineMat.dispose();
       scene.remove(floor);
       scene.remove(underlay);
       floor.geometry.dispose();

@@ -498,6 +498,11 @@ export function handleLocalCombatFire(context: LocalCombatFireContext): void {
   const WHIP_ENERGY_COST = 0.33;
 
   if (isHoldingFire && !isContinuousLaser) {
+    // Check invulnerability before attacking
+    if (isInvulnerable()) {
+      return; // Can't attack while invulnerable
+    }
+    
     // Check energy before attacking
     const currentEnergy = gameStore.getState().player?.resources?.scrap ?? 0;
     if (currentEnergy < WHIP_ENERGY_COST) {

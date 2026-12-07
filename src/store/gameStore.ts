@@ -4,16 +4,19 @@ import { createAuthSlice, type UserState, type AuthSlice } from "./slices/authSl
 import { createPlayerSlice, type PlayerSlice, type PlayerState } from "./slices/playerSlice";
 import { createUiSlice, type UiSlice } from "./slices/uiSlice";
 import { createRetentionSlice, type RetentionSlice } from "./slices/retentionSlice";
+import { createBaseSlice, type BaseSlice } from "./slices/baseSlice";
 
 export type { PlayerState };
 export type { UserState };
 export type { DailyQuest, SectorQuestInfo, SectorMeta } from "./slices/uiSlice";
 export type { AchievementItem, LoginStreakInfo, OfflineProgress } from "./slices/retentionSlice";
+export type { BaseInfo, BaseModuleState } from "./slices/baseSlice";
 
 type GameStore = AuthSlice &
   PlayerSlice &
   UiSlice &
-  RetentionSlice & {
+  RetentionSlice &
+  BaseSlice & {
     user: UserState | null;
     musicVolume: number; // 0..1
     sfxVolume: number; // 0..1
@@ -72,11 +75,17 @@ export const gameStore: Store<GameStore> = (() => {
     () => store.getState() as Record<string, unknown>
   );
 
+  const baseSlice = createBaseSlice(
+    set as (partial: Record<string, unknown> | ((state: Record<string, unknown>) => Record<string, unknown> | void)) => void,
+    () => store.getState() as Record<string, unknown>
+  );
+
   const initial: GameStore = {
     ...createAuthSlice(set),
     ...playerSlice,
     ...createUiSlice(set),
     ...retentionSlice,
+    ...baseSlice,
     user: null,
     musicVolume: 0.45,
     sfxVolume: 0.55,

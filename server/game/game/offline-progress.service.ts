@@ -21,7 +21,7 @@ export class OfflineProgressService {
 
     // 1. Get player's last_offline_progress_at and level
     const playerResult = await this.db.pool.query(
-      `SELECT level, "lastOfflineProgressAt" FROM players WHERE "userId" = $1`,
+      `SELECT level, last_offline_progress_at FROM players WHERE "userId" = $1`,
       [userId]
     );
 
@@ -29,8 +29,8 @@ export class OfflineProgressService {
 
     const player = playerResult.rows[0];
     const level = Number(player.level ?? 1);
-    const lastProgressAt = player.lastOfflineProgressAt
-      ? new Date(player.lastOfflineProgressAt)
+    const lastProgressAt = player.last_offline_progress_at
+      ? new Date(player.last_offline_progress_at)
       : null;
 
     const now = new Date();
@@ -60,7 +60,7 @@ export class OfflineProgressService {
              '{scrap}',
              (COALESCE((resources->>'scrap')::int, 0) + $2)::text::jsonb
            ),
-           "lastOfflineProgressAt" = $3
+           last_offline_progress_at = $3
        WHERE "userId" = $4`,
       [tokensEarned, scrapEarned, now, userId]
     );
@@ -88,7 +88,7 @@ export class OfflineProgressService {
 
     // 1. Get player's last_offline_progress_at and level
     const playerResult = await this.db.pool.query(
-      `SELECT level, "lastOfflineProgressAt" FROM players WHERE "userId" = $1`,
+      `SELECT level, last_offline_progress_at FROM players WHERE "userId" = $1`,
       [userId]
     );
 
@@ -96,8 +96,8 @@ export class OfflineProgressService {
 
     const player = playerResult.rows[0];
     const level = Number(player.level ?? 1);
-    const lastProgressAt = player.lastOfflineProgressAt
-      ? new Date(player.lastOfflineProgressAt)
+    const lastProgressAt = player.last_offline_progress_at
+      ? new Date(player.last_offline_progress_at)
       : null;
 
     const now = new Date();

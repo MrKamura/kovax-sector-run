@@ -117,6 +117,8 @@ export type ArenaFrameSource = {
   /** Sector playable size (defaults to base 2200×1600 if omitted). */
   mapWidth?: number;
   mapHeight?: number;
+  /** Current sector level (1-5) for themed backgrounds. */
+  sectorLevel?: number;
   localPlayer?: SpriteLike | null;
   localShipChoice?: string | null;
   localPilotName?: string | null;
@@ -640,6 +642,7 @@ export function buildArenaFrame(src: ArenaFrameSource): ArenaFrameState {
     focusY: src.focusY,
     mapWidth: Math.max(1, src.mapWidth ?? 2200),
     mapHeight: Math.max(1, src.mapHeight ?? 1600),
+    sectorLevel: src.sectorLevel,
     billboards,
     rings,
     beams,

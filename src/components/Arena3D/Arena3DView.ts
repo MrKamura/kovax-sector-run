@@ -67,14 +67,6 @@ type PooledWhip = {
   used: boolean;
 };
 
-type PooledTrail = {
-  mesh: THREE.Mesh;
-  material: THREE.MeshBasicMaterial;
-  used: boolean;
-  life: number;
-  maxLife: number;
-};
-
 /**
  * Imperative Three.js arena view (top-down tilt). Consumes ArenaFrameState only.
  * Entities are volumetric meshes textured from the existing 2D PNG assets.
@@ -108,7 +100,6 @@ export class Arena3DView {
   private safeZones: PooledSafeZone[] = [];
   private beams: PooledBeam[] = [];
   private whips: PooledWhip[] = [];
-  private trails: PooledTrail[] = [];
   private skillAura: THREE.Group | null = null;
   private skillAuraId = "";
   private vortices: { root: THREE.Group; used: boolean }[] = [];
@@ -121,7 +112,6 @@ export class Arena3DView {
   private lastHudSeq = -1;
   private animFrame = 0;
   private resizeObserver: ResizeObserver | null = null;
-  private lastLocalPos: { x: number; y: number } | null = null;
 
   constructor(parent: HTMLElement) {
     this.parent = parent;
@@ -229,7 +219,6 @@ export class Arena3DView {
       if (this.paused) return;
       this.animT += 0.02;
       this.syncFromFrame();
-      this.updateTrails(0.02); // Update trail particles
       this.renderer.render(this.scene, this.camera);
     };
     this.raf = requestAnimationFrame(tick);
@@ -350,24 +339,6 @@ export class Arena3DView {
       slot.entity.setOpacity(bb.opacity ?? 1);
       slot.entity.setVisible(true);
       slot.used = true;
-      
-      // Spawn trail particles for local player (cyst) when moving
-      if (isLocal) {
-        // Calculate speed from position delta
-        let speed = 0;
-        if (this.lastLocalPos) {
-          const dx = bb.x - this.lastLocalPos.x;
-          const dy = bb.y - this.lastLocalPos.y;
-          speed = Math.hypot(dx, dy);
-        }
-        this.lastLocalPos = { x: bb.x, y: bb.y };
-        
-        // Spawn trail if moving (lower threshold for more particles)
-        if (speed > 0.3) {
-          const color = bb.appearance?.tint ?? 0x7ee0ff;
-          this.spawnTrailParticle(bb.x, 2, bb.y, color);
-        }
-      }
     }
 
     for (const ring of f.rings) {
@@ -722,65 +693,6 @@ export class Arena3DView {
     return slot;
   }
 
-  private acquireTrail(): PooledTrail {
-    const idle = this.trails.find((t) => !t.used);
-    if (idle) return idle;
-    const material = new THREE.MeshBasicMaterial({
-      color: 0x7ee0ff,
-      transparent: true,
-      opacity: 0.9,
-      side: THREE.DoubleSide,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    const mesh = new THREE.Mesh(
-      new THREE.SphereGeometry(0.25, 8, 8), // Much larger sphere
-      material
-    );
-    this.scene.add(mesh);
-    const slot: PooledTrail = { mesh, material, used: false, life: 0, maxLife: 1 };
-    this.trails.push(slot);
-    return slot;
-  }
-
-  /** Spawn a trail particle at position (for cyst movement trail). */
-  private spawnTrailParticle(x: number, y: number, z: number, color: number): void {
-    // Spawn multiple particles for denser trail
-    for (let i = 0; i < 3; i++) {
-      const slot = this.acquireTrail();
-      slot.used = true;
-      slot.life = 0;
-      slot.maxLife = 1.5 + Math.random() * 1.0; // 1.5–2.5 seconds (much longer)
-      slot.material.color.setHex(color);
-      slot.material.opacity = 0.9; // Very opaque
-      
-      // Random offset for spread effect
-      const offsetX = (Math.random() - 0.5) * 0.5;
-      const offsetZ = (Math.random() - 0.5) * 0.5;
-      
-      slot.mesh.position.set(x + offsetX, y + 1.0, z + offsetZ); // Higher above ground
-      slot.mesh.scale.setScalar(1.5 + Math.random() * 1.0); // Much larger (1.5–2.5)
-      slot.mesh.visible = true;
-    }
-  }
-
-  /** Update trail particles (fade out and remove). */
-  private updateTrails(dt: number): void {
-    for (const trail of this.trails) {
-      if (!trail.used) continue;
-      trail.life += dt;
-      if (trail.life >= trail.maxLife) {
-        trail.used = false;
-        trail.mesh.visible = false;
-        continue;
-      }
-      // Fade out (slower fade for longer visibility)
-      const progress = trail.life / trail.maxLife;
-      trail.material.opacity = 0.9 * (1 - progress * 0.7); // Fade to 30% instead of 0
-      trail.mesh.scale.multiplyScalar(0.995); // Shrink very slowly
-    }
-  }
-
   private acquireSafeZone(): PooledSafeZone {
     const idle = this.safeZones.find((s) => !s.used);
     if (idle) return idle;
@@ -1093,12 +1005,6 @@ export class Arena3DView {
       w.material.dispose();
     }
     this.whips = [];
-    for (const t of this.trails) {
-      this.scene.remove(t.mesh);
-      t.mesh.geometry.dispose();
-      t.material.dispose();
-    }
-    this.trails = [];
     if (this.skillAura) {
       this.scene.remove(this.skillAura);
       disposeAuraObject(this.skillAura);

@@ -7,6 +7,7 @@ import { SettingsMenu } from "./SettingsMenu";
 import { AchievementPanel } from "./AchievementPanel";
 import { LoginRewardPopup } from "./LoginRewardPopup";
 import { OfflineRewardPopup } from "./OfflineRewardPopup";
+import { BasePanel } from "./BasePanel";
 import {
   computeKeeperAppearance,
   KEEPER_SIZE_TIER_LABELS,
@@ -52,10 +53,15 @@ export function LobbyScreen({ onPlay }: LobbyScreenProps) {
   const unsubscribePush = useGameStore((s) => s.unsubscribePush);
   const loadPushState = useGameStore((s) => s.loadPushState);
 
+  // Base slice
+  const baseInfo = useGameStore((s) => s.baseInfo);
+  const loadBase = useGameStore((s) => s.loadBase);
+
   const [achievementsOpen, setAchievementsOpen] = useState(false);
   const [evolutionPanelOpen, setEvolutionPanelOpen] = useState(false);
   const [botsPanelOpen, setBotsPanelOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [basePanelOpen, setBasePanelOpen] = useState(false);
 
   // Load retention data on mount
   useEffect(() => {
@@ -64,6 +70,7 @@ export function LobbyScreen({ onPlay }: LobbyScreenProps) {
     void loadAchievements();
     void claimLoginReward(); // Auto-claim daily reward
     void loadPushState();
+    void loadBase();
   }, []);
 
   const unlockedCount = achievements.filter(a => a.unlocked).length;
@@ -254,6 +261,27 @@ export function LobbyScreen({ onPlay }: LobbyScreenProps) {
                 </div>
               </div>
             )}
+
+            {/* Base card */}
+            <div className={styles.lobbyInfoCard} onClick={() => setBasePanelOpen(true)}>
+              <div className={styles.lobbyInfoCardIcon}>🏗️</div>
+              <div className={styles.lobbyInfoCardBody}>
+                <div className={styles.lobbyInfoCardTitle}>База</div>
+                <div className={styles.lobbyInfoCardValue}>
+                  {baseInfo ? `Уровень ${baseInfo.level}` : "Загрузка..."}
+                </div>
+                {baseInfo && (
+                  <div className={styles.lobbyInfoCardProgress}>
+                    <div
+                      className={styles.lobbyInfoCardProgressFill}
+                      style={{
+                        width: `${(baseInfo.modules.filter((m) => m.level > 0).length / baseInfo.modules.length) * 100}%`,
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
           </div>
         </div>
 
@@ -360,6 +388,8 @@ export function LobbyScreen({ onPlay }: LobbyScreenProps) {
           exitCountdown={null}
         />
       )}
+
+      {basePanelOpen && <BasePanel onClose={() => setBasePanelOpen(false)} />}
     </div>
   );
 }

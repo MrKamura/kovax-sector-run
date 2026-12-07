@@ -122,6 +122,8 @@ export type ArenaFrameState = {
   /** Playable map size in Phaser pixels (sector width/height). */
   mapWidth: number;
   mapHeight: number;
+  /** Current sector level (1-5) for themed backgrounds. */
+  sectorLevel?: number;
   billboards: FrameBillboard[];
   rings: FrameRing[];
   beams: FrameBeam[];

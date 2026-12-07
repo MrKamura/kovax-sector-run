@@ -55,6 +55,8 @@ Access layer: `DbService` (`getPlayerByUserId`, `createPlayer`, `updatePlayer`, 
 | `013`–`014` | tournaments / ratings |
 | `015` | mutations |
 | `025` | players.playstyle JSONB (keeper evolution skill-use counters) |
+| `028` | achievements catalog + user_achievements |
+| `032` | base system (base_modules, user_bases, user_base_modules) |
 | `016_add_daily_quests_timestamps.sql` | `created_at` / `updated_at` for Sequelize timestamps |
 | `024_remove_legacy_sector_ids.sql` | drop legacy L1…L5; remap refs to L*-01 |
 
@@ -87,6 +89,8 @@ Error `column created_at does not exist` on `daily_quests` → apply `016`.
 | `028_add_achievements.sql` | achievements catalog + user_achievements table, 30 seeded achievements |
 | `029_add_login_streaks.sql` | user_login_streaks table (streak tracking) |
 | `030_add_offline_progress.sql` | players.last_offline_progress_at column |
+| `031_add_push_subscriptions.sql` | push_subscriptions table (Web Push API) |
+| `032_add_base_system.sql` | base_modules catalog + user_bases + user_base_modules, 8 modules seeded, shelterLevel migration |
 
 ### New migration checklist
 

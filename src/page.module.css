@@ -3744,3 +3744,226 @@
   transform: translateY(-1px);
   box-shadow: 0 4px 16px rgba(74, 222, 128, 0.3);
 }
+
+/* Base panel */
+.baseOverlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  padding: 24px;
+}
+
+.basePanel {
+  background: #10151c;
+  border: 1px solid #2c3644;
+  border-radius: 16px;
+  width: min(600px, 100%);
+  max-height: 80vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.baseHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid #2c3644;
+}
+
+.baseHeader h2 {
+  margin: 0;
+  color: #e8ecf4;
+  font-size: 18px;
+}
+
+.baseHeader button {
+  background: none;
+  border: none;
+  color: #9aa7bb;
+  font-size: 20px;
+  cursor: pointer;
+  padding: 4px 8px;
+}
+
+.baseLoading {
+  padding: 40px;
+  text-align: center;
+  color: #9aa7bb;
+}
+
+.baseUpgradeSection {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 20px;
+  background: rgba(21, 26, 34, 0.5);
+  border-bottom: 1px solid #2c3644;
+}
+
+.baseUpgradeInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.baseUpgradeInfo span:first-child {
+  color: #e7e3d8;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.baseUpgradeCost {
+  color: #9aa7bb;
+  font-size: 12px;
+}
+
+.baseUpgradeBtn {
+  background: linear-gradient(135deg, #7ed8ff, #4fa0ff);
+  color: #0b0c0f;
+  border: none;
+  border-radius: 8px;
+  padding: 8px 16px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.baseUpgradeBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.baseTabs {
+  display: flex;
+  gap: 6px;
+  padding: 12px 20px;
+  border-bottom: 1px solid #2c3644;
+  overflow-x: auto;
+  flex-shrink: 0;
+}
+
+.baseTab,
+.baseTabActive {
+  background: none;
+  border: 1px solid #2c3644;
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 12px;
+  color: #9aa7bb;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.2s;
+}
+
+.baseTabActive {
+  background: #7ed8ff;
+  color: #0b0c0f;
+  border-color: #7ed8ff;
+}
+
+.baseModuleList {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px 20px;
+  display: grid;
+  gap: 8px;
+}
+
+.baseModuleCard {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  background: rgba(21, 26, 34, 0.5);
+  border: 1px solid rgba(44, 54, 68, 0.5);
+  border-radius: 10px;
+  transition: all 0.2s;
+}
+
+.baseModuleActive {
+  border-color: rgba(123, 237, 159, 0.3);
+  background: rgba(123, 237, 159, 0.05);
+}
+
+.baseModuleLocked {
+  opacity: 0.5;
+}
+
+.baseModuleIcon {
+  font-size: 28px;
+  flex-shrink: 0;
+}
+
+.baseModuleInfo {
+  flex: 1;
+  min-width: 0;
+}
+
+.baseModuleName {
+  color: #e7e3d8;
+  font-size: 14px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.baseModuleLevel {
+  background: #7ed8ff;
+  color: #0b0c0f;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+}
+
+.baseModuleDesc {
+  color: #9aa7bb;
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+.baseModuleLock {
+  color: #ff6b6b;
+  font-size: 11px;
+  margin-top: 4px;
+}
+
+.baseModuleUpgrading {
+  color: #7ed8ff;
+  font-size: 11px;
+  margin-top: 4px;
+}
+
+.baseModuleAction {
+  flex-shrink: 0;
+}
+
+.baseModuleUpgradeBtn {
+  background: linear-gradient(135deg, #7bed9f, #4ade80);
+  color: #1a1a1a;
+  border: none;
+  border-radius: 8px;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.baseModuleUpgradeBtn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.baseModuleMax {
+  color: #ffd700;
+  font-size: 11px;
+  font-weight: 700;
+}

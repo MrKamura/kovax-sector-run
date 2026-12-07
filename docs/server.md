@@ -23,6 +23,7 @@ Code: `server/` (game logic in `server/game/`). No DI framework — all services
 | LoginStreakService | `game/login-streak.service.ts` | 7-day login streak: daily rewards, freeze mechanic, Moscow timezone |
 | OfflineProgressService | `game/offline-progress.service.ts` | Offline resource accumulation (capped 12h, scales with level) |
 | PushService | `game/push.service.ts` | Web Push subscriptions, VAPID keys, notification sending |
+| BaseService | `game/base.service.ts` | Base system: levels, modules, upgrades, effects |
 
 **Important:** no DI framework. All services are constructed once in `server/container.ts` (`createGameServices()`) and shared by the gateway, the world tick and the message handler. New service → build it in the container (dependency order) + add to `GameServices`.
 
@@ -125,6 +126,7 @@ Served by the game process: `bootstrap.ts` intercepts `/api/*` **before** the cl
 | `routes/dev.routes.ts` | Admin-only `/api/dev/bots` status/start/stop/restart controls for the dev AI bots process |
 | `routes/retention.routes.ts` | `GET/POST /api/achievements` (list + claim), `GET/POST /api/login-streak` (info + claim + freeze), `GET/POST /api/offline-progress` (preview + claim) |
 | `routes/push.routes.ts` | `POST/DELETE /api/push/subscribe`, `GET /api/push/vapid-key`, `POST /api/push/test` |
+| `routes/base.routes.ts` | `GET /api/base`, `POST /api/base/upgrade`, `POST /api/base/module/upgrade`, `GET /api/base/view/:userId` |
 
 All handlers use `DbService` / raw SQL. The old Sequelize/`sequelize.sync()` path is gone: **migrations (`yarn migrate`) are the only schema source**.
 

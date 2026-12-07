@@ -16,6 +16,7 @@ import { AchievementService } from "./game/game/achievement.service";
 import { LoginStreakService } from "./game/game/login-streak.service";
 import { OfflineProgressService } from "./game/game/offline-progress.service";
 import { PushService } from "./game/game/push.service";
+import { BaseService } from "./game/game/base.service";
 import { DevAiBotsManager } from "./game/dev-ai-bots";
 
 export interface GameServices {
@@ -32,6 +33,7 @@ export interface GameServices {
   loginStreak: LoginStreakService;
   offlineProgress: OfflineProgressService;
   push: PushService;
+  base: BaseService;
   devAiBots: DevAiBotsManager;
 }
 
@@ -58,6 +60,7 @@ export function createGameServices(port = Number(process.env.PORT || 3000)): Gam
   const loginStreak = new LoginStreakService(db);
   const offlineProgress = new OfflineProgressService(db);
   const push = new PushService(db);
+  const base = new BaseService(db);
   const devAiBots = new DevAiBotsManager(port);
   return {
     db,
@@ -73,6 +76,7 @@ export function createGameServices(port = Number(process.env.PORT || 3000)): Gam
     loginStreak,
     offlineProgress,
     push,
+    base,
     devAiBots,
   };
 }
