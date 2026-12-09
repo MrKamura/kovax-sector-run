@@ -4,8 +4,82 @@ import type {
   KeeperArchetype,
   KeeperSizeTier,
 } from "../../../server/game/shared/keeperAppearance";
-import { getCystTexture } from "./createCystTexture";
-import { createFresnelMaterial } from "./createFresnelMaterial";
+import { loadCosmicCellTemplate, loadKeeperLightningTemplate, loadKeeperSpeedEffectTemplate, type CosmicCellTemplate } from "./modelCache";
+
+/** Cached cosmic cell GLB template with animations (loaded once). */
+let cosmicCellGlbTemplate: CosmicCellTemplate | null = null;
+let cosmicCellGlbLoading = false;
+
+/** Cached lightning GLB template (loaded once). */
+let lightningGlbTemplate: THREE.Object3D | null = null;
+let lightningGlbLoading = false;
+
+/** Cached speed effect GLB template (loaded once). */
+let speedEffectGlbTemplate: THREE.Object3D | null = null;
+let speedEffectGlbLoading = false;
+
+/**
+ * Preload the cosmic cell GLB template. Call this early (e.g. on app init).
+ * Returns a promise that resolves when the model is ready.
+ */
+export async function preloadCosmicCellGlb(): Promise<void> {
+  if (cosmicCellGlbTemplate || cosmicCellGlbLoading) return;
+  cosmicCellGlbLoading = true;
+  try {
+    cosmicCellGlbTemplate = await loadCosmicCellTemplate();
+    if (cosmicCellGlbTemplate) {
+      console.log("[KeeperMesh] Cosmic cell GLB loaded successfully");
+    } else {
+      console.warn("[KeeperMesh] Cosmic cell GLB failed to load, using procedural fallback");
+    }
+  } catch (err) {
+    console.error("[KeeperMesh] Error loading cosmic cell GLB:", err);
+  } finally {
+    cosmicCellGlbLoading = false;
+  }
+}
+
+/**
+ * Preload the lightning GLB template. Call this early (e.g. on app init).
+ * Returns a promise that resolves when the model is ready.
+ */
+export async function preloadKeeperLightningGlb(): Promise<void> {
+  if (lightningGlbTemplate || lightningGlbLoading) return;
+  lightningGlbLoading = true;
+  try {
+    lightningGlbTemplate = await loadKeeperLightningTemplate();
+    if (lightningGlbTemplate) {
+      console.log("[KeeperMesh] Lightning GLB loaded successfully");
+    } else {
+      console.warn("[KeeperMesh] Lightning GLB failed to load, using procedural fallback");
+    }
+  } catch (err) {
+    console.error("[KeeperMesh] Error loading lightning GLB:", err);
+  } finally {
+    lightningGlbLoading = false;
+  }
+}
+
+/**
+ * Preload the speed effect GLB template. Call this early (e.g. on app init).
+ * Returns a promise that resolves when the model is ready.
+ */
+export async function preloadKeeperSpeedEffectGlb(): Promise<void> {
+  if (speedEffectGlbTemplate || speedEffectGlbLoading) return;
+  speedEffectGlbLoading = true;
+  try {
+    speedEffectGlbTemplate = await loadKeeperSpeedEffectTemplate();
+    if (speedEffectGlbTemplate) {
+      console.log("[KeeperMesh] Speed effect GLB loaded successfully");
+    } else {
+      console.warn("[KeeperMesh] Speed effect GLB failed to load, using procedural fallback");
+    }
+  } catch (err) {
+    console.error("[KeeperMesh] Error loading speed effect GLB:", err);
+  } finally {
+    speedEffectGlbLoading = false;
+  }
+}
 
 export type KeeperMeshAppearance = {
   sizeTier: KeeperSizeTier;
@@ -29,6 +103,12 @@ export type KeeperAnim = {
   mats: THREE.Material[];
   /** Last movement speed (Phaser px / frame) — set by the entity tick. */
   speed: number;
+  /** Jaw for cosmic cell (tier 1) — opens/closes on attack */
+  jaw?: THREE.Object3D | null;
+  /** Eyes for cosmic cell (tier 1) — blink animation */
+  eyes?: THREE.Object3D[];
+  /** Tail for cosmic cell (tier 1) — wagging animation */
+  tailWag?: THREE.Object3D | null;
 };
 
 const DEFAULT_APP: KeeperMeshAppearance = {
@@ -105,7 +185,7 @@ export function createKeeperMesh(opts: KeeperMeshOpts): THREE.Group {
   };
   const anchor =
     tier <= 1
-      ? buildCyst(ctx)
+      ? buildCosmicCell(ctx)
       : tier === 2
         ? buildSprout(ctx)
         : tier === 3
@@ -165,6 +245,194 @@ function addEye(
   ctx.root.add(pupil);
 }
 
+/**
+ * Add a jaw to the cosmic cell (tier 1).
+ * The jaw is a lower mandible that opens/closes on attack.
+ */
+function addJaw(ctx: BodyCtx): THREE.Object3D {
+  const jawGroup = new THREE.Group();
+  
+  // Lower jaw — curved plate
+  const jawShape = new THREE.Shape();
+  jawShape.moveTo(-0.15, 0);
+  jawShape.quadraticCurveTo(-0.12, -0.08, 0, -0.1);
+  jawShape.quadraticCurveTo(0.12, -0.08, 0.15, 0);
+  jawShape.lineTo(0.12, 0.02);
+  jawShape.quadraticCurveTo(0.1, -0.05, 0, -0.06);
+  jawShape.quadraticCurveTo(-0.1, -0.05, -0.12, 0.02);
+  jawShape.lineTo(-0.15, 0);
+  
+  const jawGeo = new THREE.ExtrudeGeometry(jawShape, {
+    depth: 0.08,
+    bevelEnabled: true,
+    bevelThickness: 0.01,
+    bevelSize: 0.005,
+    bevelSegments: 2,
+  });
+  
+  const jawMat = new THREE.MeshLambertMaterial({
+    color: ctx.bodyMat.color.clone().offsetHSL(0, 0, -0.1),
+    emissive: ctx.bodyMat.color.clone().multiplyScalar(0.2),
+    emissiveIntensity: 0.3,
+  });
+  ctx.mats.push(jawMat);
+  
+  const jawMesh = new THREE.Mesh(jawGeo, jawMat);
+  jawMesh.rotation.x = Math.PI / 2;
+  jawGroup.add(jawMesh);
+  
+  // Teeth — small spikes along the jaw
+  const teethCount = 5;
+  const teethMat = new THREE.MeshLambertMaterial({
+    color: 0xe8e8f0,
+    emissive: 0x445566,
+    emissiveIntensity: 0.4,
+  });
+  ctx.mats.push(teethMat);
+  
+  for (let i = 0; i < teethCount; i++) {
+    const t = (i / (teethCount - 1)) * 2 - 1; // -1 to 1
+    const tooth = new THREE.Mesh(
+      new THREE.ConeGeometry(0.012, 0.04, 4),
+      teethMat
+    );
+    tooth.position.set(t * 0.1, -0.02, 0.04);
+    tooth.rotation.x = Math.PI;
+    jawGroup.add(tooth);
+  }
+  
+  // Position jaw at bottom of cell
+  jawGroup.position.set(0, 0.08, 0.28);
+  jawGroup.userData.isJaw = true;
+  ctx.root.add(jawGroup);
+  
+  return jawGroup;
+}
+
+/**
+ * Add multiple eyes to the cosmic cell (tier 1).
+ * Returns array of eye groups for blink animation.
+ */
+function addEyes(ctx: BodyCtx): THREE.Object3D[] {
+  const eyes: THREE.Object3D[] = [];
+  
+  // Eye positions: [x, y, z, radius]
+  const eyeConfigs: [number, number, number, number][] = [
+    [0, 0.28, 0.24, 0.045],      // Main central eye
+    [-0.12, 0.22, 0.2, 0.03],    // Left eye
+    [0.12, 0.22, 0.2, 0.03],     // Right eye
+    [-0.08, 0.32, 0.18, 0.025],  // Upper left
+    [0.08, 0.32, 0.18, 0.025],   // Upper right
+  ];
+  
+  eyeConfigs.forEach(([x, y, z, r], idx) => {
+    const eyeGroup = new THREE.Group();
+    
+    // Eye white/sclera
+    const eyeMat = new THREE.MeshBasicMaterial({
+      color: ctx.eyeHue.clone().offsetHSL(idx * 0.05, 0, 0),
+    });
+    ctx.mats.push(eyeMat);
+    const eye = new THREE.Mesh(new THREE.SphereGeometry(r, 12, 10), eyeMat);
+    eyeGroup.add(eye);
+    
+    // Pupil
+    const pupilMat = new THREE.MeshBasicMaterial({ color: 0x0a0c12 });
+    ctx.mats.push(pupilMat);
+    const pupil = new THREE.Mesh(
+      new THREE.SphereGeometry(r * 0.45, 8, 8),
+      pupilMat
+    );
+    pupil.position.set(0, r * 0.1, r * 0.4);
+    eyeGroup.add(pupil);
+    
+    // Highlight
+    const highlightMat = new THREE.MeshBasicMaterial({
+      color: 0xffffff,
+      transparent: true,
+      opacity: 0.8,
+    });
+    ctx.mats.push(highlightMat);
+    const highlight = new THREE.Mesh(
+      new THREE.SphereGeometry(r * 0.15, 6, 6),
+      highlightMat
+    );
+    highlight.position.set(r * 0.2, r * 0.25, r * 0.35);
+    eyeGroup.add(highlight);
+    
+    eyeGroup.position.set(x, y, z);
+    eyeGroup.userData.isEye = true;
+    eyeGroup.userData.blinkPhase = idx * 0.7; // Offset blink phases
+    ctx.root.add(eyeGroup);
+    eyes.push(eyeGroup);
+  });
+  
+  return eyes;
+}
+
+/**
+ * Add a tail to the cosmic cell (tier 1).
+ * Small segmented tail that wags when moving.
+ */
+function addTail(ctx: BodyCtx): THREE.Object3D {
+  const tailGroup = new THREE.Group();
+  const segments: THREE.Object3D[] = [];
+  
+  const segmentCount = 4;
+  const baseRadius = 0.06;
+  const segmentLength = 0.08;
+  
+  for (let i = 0; i < segmentCount; i++) {
+    const t = i / (segmentCount - 1);
+    const radius = baseRadius * (1 - t * 0.6); // Taper
+    
+    const segMat = new THREE.MeshLambertMaterial({
+      color: ctx.bodyMat.color.clone().offsetHSL(0, 0, -0.05 - t * 0.1),
+      emissive: ctx.bodyMat.color.clone().multiplyScalar(0.15),
+      emissiveIntensity: 0.25,
+    });
+    ctx.mats.push(segMat);
+    
+    const seg = new THREE.Mesh(
+      new THREE.SphereGeometry(radius, 8, 6),
+      segMat
+    );
+    seg.position.set(0, 0, -i * segmentLength);
+    seg.scale.set(1, 0.8, 1.2);
+    
+    const segPivot = new THREE.Group();
+    segPivot.add(seg);
+    segPivot.position.set(0, 0.12, -0.15 - i * segmentLength * 0.8);
+    
+    tailGroup.add(segPivot);
+    segments.push(segPivot);
+  }
+  
+  // Tail tip — small crystal
+  const tipMat = new THREE.MeshLambertMaterial({
+    color: ctx.bodyMat.color.clone().offsetHSL(0.1, 0.2, 0.1),
+    emissive: ctx.bodyMat.color.clone().multiplyScalar(0.4),
+    emissiveIntensity: 0.6,
+    flatShading: true,
+  });
+  ctx.mats.push(tipMat);
+  
+  const tip = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.04, 0),
+    tipMat
+  );
+  tip.position.set(0, 0, -segmentCount * segmentLength - 0.05);
+  tip.scale.set(0.8, 1.2, 0.8);
+  segments[segments.length - 1].add(tip);
+  
+  tailGroup.position.set(0, 0, -0.2);
+  tailGroup.userData.isTail = true;
+  tailGroup.userData.segments = segments;
+  ctx.root.add(tailGroup);
+  
+  return tailGroup;
+}
+
 function addCrystal(
   ctx: BodyCtx,
   r: number,
@@ -222,271 +490,158 @@ function hullGeometry(points: THREE.Vector3[], radiusAt: (t: number) => number):
   return geo;
 }
 
-/** Tier 1 — sealed cyst. Six buds sit on the membrane; later they open. */
-/**
- * Enhanced cyst — living organic capsule with bioluminescent internals.
- * Multi-layered: pulsing core, translucent membrane, vein network,
- * crystal growths, energy filaments, and a central eye.
- */
-function buildCyst(ctx: BodyCtx): Anchor {
+/** Tier 1 — cosmic cell. Uses GLB model if available, otherwise procedural. */
+function buildCosmicCell(ctx: BodyCtx): Anchor {
   const seed = ctx.seed;
 
-  // Palette derived from archetype tint
-  const baseColor = ctx.bodyMat.color.clone();
-  const deepColor = baseColor.clone().offsetHSL(0, 0.1, -0.15);
-  const glowColor = baseColor.clone().offsetHSL(0.05, 0.3, 0.2);
-  const veinColor = new THREE.Color(0x4eecd4).lerp(glowColor, 0.3);
+  // Try to use GLB model first
+  if (cosmicCellGlbTemplate) {
+    const cellClone = cosmicCellGlbTemplate.clone(true);
 
-  // === LAYER 1: Outer membrane (double shell) ===
-  // Inner shell — thicker, more opaque, with procedural texture
-  const innerShellGeo = new THREE.SphereGeometry(0.30, 20, 16);
-  deformSphereOrganic(innerShellGeo, seed, 0.15, 0.88);
-  
-  // Get procedural texture for this seed
-  const cystTexture = getCystTexture(seed);
-  
-  const innerShellMat = new THREE.MeshPhysicalMaterial({
-    color: deepColor,
-    map: cystTexture, // Apply procedural texture
-    transparent: true,
-    opacity: 0.55,
-    roughness: 0.35,
-    metalness: 0.05,
-    transmission: 0.3,
-    thickness: 0.8,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
-  ctx.mats.push(innerShellMat);
-  const innerShell = new THREE.Mesh(innerShellGeo, innerShellMat);
-  innerShell.position.y = 0.16;
-  innerShell.scale.set(1, 0.92, 1);
-  innerShell.userData.isBreathing = true; // Mark for breathing animation
-  ctx.root.add(innerShell);
+    // Clone materials per instance, then tint by part (shared template mats must not be mutated).
+    cellClone.traverse((obj) => {
+      const mesh = obj as THREE.Mesh;
+      if (!mesh.isMesh || !mesh.material || Array.isArray(mesh.material)) return;
 
-  // Outer shell — thinner, more transparent, with fresnel edge glow
-  const outerShellGeo = new THREE.SphereGeometry(0.36, 18, 14);
-  deformSphereOrganic(outerShellGeo, seed + 50, 0.10, 0.85);
-  
-  // Use fresnel material for edge glow effect
-  const fresnelColor = new THREE.Color(0x7ee0ff); // Cyan glow
-  const outerShellMat = createFresnelMaterial(baseColor, fresnelColor, {
-    opacity: 0.3,
-    fresnelPower: 2.5,
-    fresnelIntensity: 1.2,
-  });
-  ctx.mats.push(outerShellMat);
-  const outerShell = new THREE.Mesh(outerShellGeo, outerShellMat);
-  outerShell.position.y = 0.16;
-  outerShell.scale.set(1, 0.88, 1);
-  outerShell.userData.isBreathing = true; // Mark for breathing animation
-  ctx.root.add(outerShell);
+      const mat = (mesh.material as THREE.Material).clone();
+      mesh.material = mat;
+      ctx.mats.push(mat);
 
-  // === LAYER 2: Pulsing crystalline core ===
-  // Bright inner heart that pulses
-  const coreGeo = new THREE.IcosahedronGeometry(0.10, 2);
-  const coreMat = new THREE.MeshStandardMaterial({
-    color: glowColor,
-    emissive: glowColor.clone().multiplyScalar(1.2),
-    emissiveIntensity: 1.5,
-    roughness: 0.05,
-    metalness:0.4,
-    flatShading: true,
-  });
-  ctx.mats.push(coreMat);
-  const core = new THREE.Mesh(coreGeo, coreMat);
-  core.position.set(0, 0.18, 0);
-  core.scale.set(1, 1.3, 1);
-  core.userData.isCore = true; // Mark for pulsation animation
-  ctx.root.add(core);
+      const part = mesh.userData.cystPart as string | undefined;
+      const body = ctx.bodyMat.color;
 
-  // Secondary dimmer core shell
-  const coreShellGeo = new THREE.IcosahedronGeometry(0.15, 1);
-  const coreShellMat = new THREE.MeshStandardMaterial({
-    color: baseColor.clone().offsetHSL(0, 0.15, 0.05),
-    emissive: baseColor.clone().multiplyScalar(0.5),
-    emissiveIntensity: 0.6,
-    roughness: 0.2,
-    metalness: 0.2,
-    flatShading: true,
-    transparent: true,
-    opacity: 0.7,
-  });
-  ctx.mats.push(coreShellMat);
-  const coreShell = new THREE.Mesh(coreShellGeo, coreShellMat);
-  coreShell.position.set(0, 0.18, 0);
-  coreShell.scale.set(1, 1.15, 1);
-  ctx.root.add(coreShell);
+      if (part === "pupil") return;
 
-  // === LAYER 3: Bioluminescent vein network ===
-  const veinMat = new THREE.MeshBasicMaterial({
-    color: veinColor,
-    transparent: true,
-    opacity: 0.55,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
-  ctx.mats.push(veinMat);
+      if (
+        mat instanceof THREE.MeshPhysicalMaterial ||
+        mat instanceof THREE.MeshStandardMaterial ||
+        mat instanceof THREE.MeshLambertMaterial
+      ) {
+        mat.color.copy(body);
+        if (part === "shell") {
+          mat.color.offsetHSL(0, 0.02, 0.08);
+          if (mat instanceof THREE.MeshPhysicalMaterial) {
+            mat.opacity = 0.4;
+            mat.transmission = 0.55;
+            mat.thickness = 0.55;
+            mat.transparent = true;
+            mat.depthWrite = false;
+            mat.side = THREE.DoubleSide;
+          }
+        } else if (part === "core") {
+          mat.color.offsetHSL(0.05, 0.18, 0.12);
+          if ("emissive" in mat) {
+            (mat as THREE.MeshStandardMaterial).emissive
+              .copy(body)
+              .multiplyScalar(0.85);
+            (mat as THREE.MeshStandardMaterial).emissiveIntensity = 1.35;
+          }
+        } else if (part === "eye") {
+          mat.color.offsetHSL(0.03, 0.1, 0.1);
+          if ("emissive" in mat) {
+            (mat as THREE.MeshStandardMaterial).emissive
+              .copy(body)
+              .multiplyScalar(0.55);
+            (mat as THREE.MeshStandardMaterial).emissiveIntensity = 0.55;
+          }
+        } else if (part === "bud") {
+          mat.color.offsetHSL(0, -0.05, -0.04);
+          if (mat instanceof THREE.MeshPhysicalMaterial) {
+            mat.opacity = 0.58;
+            mat.transmission = 0.28;
+            mat.transparent = true;
+            mat.depthWrite = false;
+          }
+        }
+      }
+    });
 
-  for (let i = 0; i < 10; i++) {
-    const angle = (i / 10) * Math.PI * 2 + dna(seed, 100 + i) * 0.6;
-    const radius = 0.16 + dna(seed, 110 + i) * 0.10;
-    const height = 0.06 + dna(seed, 120 + i) * 0.14;
-    const twist = 0.6 + dna(seed, 140 + i) * 0.8;
+    cellClone.position.y = 0.16;
+    cellClone.userData.isBreathing = true;
+    ctx.root.add(cellClone);
 
-    const points: THREE.Vector3[] = [];
-    for (let j = 0; j <= 8; j++) {
-      const t = j / 8;
-      const a = angle + t * Math.PI * twist;
-      const r = radius * (1 - t * 0.25);
-      const y = height * Math.sin(t * Math.PI) * (1 + Math.sin(t * 4 + seed) * 0.15);
-      points.push(new THREE.Vector3(
-        Math.cos(a) * r,
-        y,
-        Math.sin(a) * r
-      ));
-    }
+    // Add jaw, eyes, and tail to GLB version
+    const jaw = addJaw(ctx);
+    const eyes = addEyes(ctx);
+    const tail = addTail(ctx);
 
-    const curve = new THREE.CatmullRomCurve3(points);
-    const tubeGeo = new THREE.TubeGeometry(curve, 14, 0.006 + dna(seed, 130 + i) * 0.005, 5, false);
-    const vein = new THREE.Mesh(tubeGeo, veinMat);
-    vein.position.y = 0.14;
-    ctx.root.add(vein);
+    ctx.root.userData.isCyst = true;
+    ctx.anim.tail.push(cellClone);
+    ctx.anim.jaw = jaw;
+    ctx.anim.eyes = eyes;
+    ctx.anim.tailWag = tail;
+
+    return { rx: 0.35, rz: 0.35, y: 0.16 };
   }
 
-  // === LAYER 4: Crystal growths (larger, more varied) ===
-  const crystalMat = new THREE.MeshStandardMaterial({
-    color: baseColor.clone().offsetHSL(0.08, 0.2, 0.12),
-    emissive: baseColor.clone().multiplyScalar(0.5),
-    emissiveIntensity: 0.7,
-    roughness: 0.1,
-    metalness: 0.3,
-    flatShading: true,
-  });
-  ctx.mats.push(crystalMat);
-
-  for (let i = 0; i < 7; i++) {
-    const a = (i / 7) * Math.PI * 2 + dna(seed, 200 + i);
-    const elevation = dna(seed, 210 + i) * 0.5 - 0.25;
-    const size = 0.035 + dna(seed, 220 + i) * 0.04;
-    const stretch = 1.2 + dna(seed, 230 + i) * 1.0;
-
-    const crystal = new THREE.Mesh(
-      new THREE.OctahedronGeometry(size, 0),
-      crystalMat
-    );
-    crystal.scale.set(0.5, stretch, 0.5);
-
-    const r = 0.26 + dna(seed, 260 + i) * 0.06;
-    crystal.position.set(
-      Math.sin(a) * r,
-      0.16 + elevation * 0.12,
-      Math.cos(a) * r
-    );
-    crystal.rotation.set(
-      dna(seed, 240 + i) * 0.6,
-      a + dna(seed, 270 + i) * 0.3,
-      dna(seed, 250 + i) * 0.4
-    );
-    ctx.root.add(crystal);
-  }
-
-  // === LAYER 5: Energy filaments (longer, more animated) ===
-  const filamentMat = new THREE.MeshBasicMaterial({
-    color: 0xb7fff2,
-    transparent: true,
-    opacity: 0.45,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
-  ctx.mats.push(filamentMat);
-
-  for (let i = 0; i < 8; i++) {
-    const a = (i / 8) * Math.PI * 2 + dna(seed, 300 + i);
-    const length = 0.10 + dna(seed, 310 + i) * 0.12;
-    const tilt = 0.8 + dna(seed, 320 + i) * 0.6;
-
-    const filament = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.005, 0.001, length, 4),
-      filamentMat
-    );
-    filament.position.set(
-      Math.sin(a) * 0.32,
-      0.10 + dna(seed, 330 + i) * 0.04,
-      Math.cos(a) * 0.32
-    );
-    filament.rotation.z = Math.sin(a) * tilt;
-    filament.rotation.x = Math.cos(a) * tilt;
-    ctx.root.add(filament);
-    ctx.anim.tentacles.push(filament);
-  }
-
-  // === LAYER 6: Central eye ===
-  addEye(ctx, 0.055, 0, 0.27, 0.02);
-
-  // === Ambient glow ring (wider, softer) ===
-  const ringMat = new THREE.MeshBasicMaterial({
-    color: 0xb7fff2,
-    transparent: true,
-    opacity: 0.25,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
-  ctx.mats.push(ringMat);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.40, 0.012, 8, 36), ringMat);
-  ring.rotation.x = Math.PI / 2;
-  ring.position.y = 0.08;
-  ctx.root.add(ring);
-
-  // === Secondary glow ring (tilted) ===
-  const ring2Mat = new THREE.MeshBasicMaterial({
-    color: veinColor,
-    transparent: true,
-    opacity: 0.18,
-    side: THREE.DoubleSide,
-    depthWrite: false,
-  });
-  ctx.mats.push(ring2Mat);
-  const ring2 = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.008, 6, 28), ring2Mat);
-  ring2.rotation.x = Math.PI / 2 + 0.4;
-  ring2.rotation.z = 0.3;
-  ring2.position.y = 0.18;
-  ctx.root.add(ring2);
-
-  // === Movement animation hooks ===
-  // Mark root as cyst for special animation
-  ctx.root.userData.isCyst = true;
-  // Store references for tickKeeperMesh to animate
-  ctx.anim.tail.push(innerShell); // Outer shells sway
-  ctx.anim.tail.push(outerShell);
-  ctx.anim.tentacles.push(core); // Core pulses
-  ctx.anim.tentacles.push(coreShell);
-
-  return { rx: 0.42, rz: 0.42, y: 0.16 };
-}
-
-/** Deform a sphere geometry with organic noise. */
-function deformSphereOrganic(
-  geo: THREE.SphereGeometry,
-  seed: number,
-  strength: number,
-  yScale: number
-): void {
-  const positions = geo.attributes.position;
+  // Fallback: procedural cyst
+  // === SINGLE SHELL: Clean organic sphere ===
+  const shellGeo = new THREE.SphereGeometry(0.32, 24, 18);
+  
+  // Subtle organic deformation
+  const positions = shellGeo.attributes.position;
   for (let i = 0; i < positions.count; i++) {
     const x = positions.getX(i);
     const y = positions.getY(i);
     const z = positions.getZ(i);
-    const noise =
-      Math.sin(x * 7 + seed) *
-      Math.cos(y * 5 + seed * 1.7) *
-      Math.sin(z * 6 + seed * 0.8);
-    const displacement = 1 + noise * strength;
-    positions.setXYZ(i, x * displacement, y * displacement * yScale, z * displacement);
+    const noise = Math.sin(x * 6 + seed) * Math.cos(y * 5) * 0.08;
+    const displacement = 1 + noise;
+    positions.setXYZ(i, x * displacement, y * displacement * 0.9, z * displacement);
   }
-  geo.computeVertexNormals();
-}
+  shellGeo.computeVertexNormals();
+  
+  // Clean material with subtle glow
+  const shellMat = new THREE.MeshPhysicalMaterial({
+    color: ctx.bodyMat.color,
+    transparent: true,
+    opacity: 0.7,
+    roughness: 0.3,
+    metalness: 0.1,
+    transmission: 0.4,
+    thickness: 0.6,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  ctx.mats.push(shellMat);
+  
+  const shell = new THREE.Mesh(shellGeo, shellMat);
+  shell.position.y = 0.16;
+  shell.userData.isBreathing = true;
+  ctx.root.add(shell);
 
+  // === INNER CORE: Simple glowing heart ===
+  const coreGeo = new THREE.IcosahedronGeometry(0.12, 1);
+  const coreMat = new THREE.MeshStandardMaterial({
+    color: ctx.bodyMat.color.clone().offsetHSL(0.05, 0.2, 0.15),
+    emissive: ctx.bodyMat.color.clone().multiplyScalar(0.8),
+    emissiveIntensity: 1.2,
+    roughness: 0.1,
+    metalness: 0.3,
+    flatShading: true,
+  });
+  ctx.mats.push(coreMat);
+  
+  const core = new THREE.Mesh(coreGeo, coreMat);
+  core.position.set(0, 0.18, 0);
+  core.scale.set(1, 1.2, 1);
+  core.userData.isCore = true;
+  ctx.root.add(core);
+
+  // === JAW, EYES, AND TAIL ===
+  const jaw = addJaw(ctx);
+  const eyes = addEyes(ctx);
+  const tail = addTail(ctx);
+
+  // === MARK FOR ANIMATION ===
+  ctx.root.userData.isCyst = true;
+  ctx.anim.tail.push(shell);
+  ctx.anim.tentacles.push(core);
+  ctx.anim.jaw = jaw;
+  ctx.anim.eyes = eyes;
+  ctx.anim.tailWag = tail;
+
+  return { rx: 0.35, rz: 0.35, y: 0.16 };
+}
 /**
  * Enhanced sprout — the cyst ruptures forward:
  * - Cracked outer shell (fragmented, falling away)
@@ -1296,19 +1451,42 @@ function attachAccents(
       lance.position.set(0, headY + 0.04, headZ + r * 0.85);
       root.add(lance);
     } else if (accent === "haste") {
-      const mat = accentMat(0xf1c40f);
-      mats.push(mat);
-      for (const side of [-1, 1] as const) {
-        const ribbon = new THREE.Group();
-        ribbon.position.set(side * (r * 0.55), headY + 0.04, headZ - 0.08);
-        for (let i = 0; i < 3; i++) {
-          const bit = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.012, 0.1), mat);
-          bit.position.set(side * i * 0.03, 0, -i * 0.09);
-          bit.rotation.y = side * i * 0.25;
-          ribbon.add(bit);
+      // Use GLB speed effect if available, otherwise fallback to procedural ribbons
+      if (speedEffectGlbTemplate) {
+        // Clone and scale the speed effect model
+        const speedEffect = speedEffectGlbTemplate.clone(true);
+        
+        // Scale down to fit as an accent
+        speedEffect.scale.setScalar(0.3);
+        
+        // Position on both sides of the body
+        for (const side of [-1, 1] as const) {
+          const effectClone = speedEffect.clone(true);
+          effectClone.position.set(
+            side * (r * 0.6),
+            headY + 0.05,
+            headZ - 0.1
+          );
+          effectClone.rotation.y = side * 0.3;
+          root.add(effectClone);
+          anim.tentacles.push(effectClone);
         }
-        root.add(ribbon);
-        anim.tentacles.push(ribbon);
+      } else {
+        // Fallback: procedural ribbons
+        const mat = accentMat(0xf1c40f);
+        mats.push(mat);
+        for (const side of [-1, 1] as const) {
+          const ribbon = new THREE.Group();
+          ribbon.position.set(side * (r * 0.55), headY + 0.04, headZ - 0.08);
+          for (let i = 0; i < 3; i++) {
+            const bit = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.012, 0.1), mat);
+            bit.position.set(side * i * 0.03, 0, -i * 0.09);
+            bit.rotation.y = side * i * 0.25;
+            ribbon.add(bit);
+          }
+          root.add(ribbon);
+          anim.tentacles.push(ribbon);
+        }
       }
     }
   }
@@ -1406,6 +1584,92 @@ export function tickKeeperMesh(
       const pulsePhase = spin * 5.0;
       const pulseScale = 1 + Math.sin(pulsePhase) * moving * 0.08;
       t.scale.setScalar(pulseScale);
+    }
+  });
+  
+  // Jaw animation — opens on attack, subtle idle movement
+  if (anim.jaw) {
+    const jawOpen = lean * 0.35; // Open on attack
+    const idleJaw = Math.sin(spin * 1.5) * 0.02; // Subtle idle
+    anim.jaw.rotation.x = jawOpen + idleJaw;
+  }
+  
+  // Eyes blink animation
+  if (anim.eyes) {
+    anim.eyes.forEach((eye, i) => {
+      const blinkPhase = spin * 0.8 + (eye.userData.blinkPhase || 0);
+      const blinkCycle = blinkPhase % 6; // Blink every ~6 seconds
+      const isBlinking = blinkCycle > 5.7 && blinkCycle < 5.9;
+      
+      if (isBlinking) {
+        // Squash eyes vertically during blink
+        eye.scale.y = 0.1;
+      } else {
+        eye.scale.y = 1;
+      }
+      
+      // Subtle eye movement (look around)
+      const lookPhase = spin * 0.3 + i * 0.5;
+      eye.rotation.y = Math.sin(lookPhase) * 0.08;
+      eye.rotation.x = Math.cos(lookPhase * 0.7) * 0.05;
+    });
+  }
+  
+  // Tail wag animation
+  if (anim.tailWag && anim.tailWag.userData.segments) {
+    const segments = anim.tailWag.userData.segments as THREE.Object3D[];
+    const wagSpeed = 2.5 + moving * 3;
+    const wagAmp = 0.15 + moving * 0.25;
+    
+    segments.forEach((seg, i) => {
+      const phase = spin * wagSpeed - i * 0.4;
+      const t = i / Math.max(1, segments.length - 1);
+      
+      // Wag more at the tip
+      seg.rotation.y = Math.sin(phase) * wagAmp * (0.3 + t * 0.7);
+      
+      // Subtle up/down movement
+      seg.rotation.x = Math.cos(phase * 0.6) * wagAmp * 0.15;
+    });
+  }
+  
+  // Speed trail animation — smooth fade with flickering
+  anim.tentacles.forEach((segment) => {
+    if (segment.userData.trailIndex != null && segment.userData.trailTotal != null) {
+      const index = segment.userData.trailIndex as number;
+      const total = segment.userData.trailTotal as number;
+      const baseOpacity = (segment.userData.baseOpacity as number) ?? 0.3;
+      const flickerPhase = (segment.userData.flickerPhase as number) ?? 0;
+      
+      // Smooth fade based on movement speed
+      const mat = (segment as THREE.Mesh).material as THREE.MeshStandardMaterial;
+      if (mat && "opacity" in mat) {
+        // Smooth fade in/out with speed (eased)
+        const speedFactor = Math.min(1, moving * 1.5);
+        const easedSpeed = speedFactor * speedFactor; // Ease-in
+        
+        // Smooth fade towards end of trail
+        const trailFade = 1 - Math.pow(index / total, 1.5);
+        
+        // Flickering effect (subtle, random)
+        const flicker = 0.85 + Math.sin(spin * 8 + flickerPhase) * 0.15;
+        
+        // Combine all factors
+        mat.opacity = baseOpacity * easedSpeed * trailFade * flicker;
+        
+        // Modulate emissive intensity for glow effect
+        if ("emissiveIntensity" in mat) {
+          mat.emissiveIntensity = 1.2 * easedSpeed * flicker;
+        }
+      }
+      
+      // Smooth wave animation (gentle undulation)
+      const wave = Math.sin(spin * 1.5 + index * 0.3) * 0.015;
+      segment.position.y += wave;
+      
+      // Subtle scale pulse
+      const pulse = 1 + Math.sin(spin * 2 + index * 0.4) * 0.08;
+      segment.scale.x = segment.scale.z = pulse;
     }
   });
   

@@ -12,6 +12,7 @@ import styles from "@/page.module.css";
 
 type KeeperPreview3DProps = {
   appearance: KeeperAppearance;
+  hasteGrade?: number;
 };
 
 /**
@@ -22,7 +23,7 @@ const CAM_HEIGHT = 2.55;
 const CAM_TILT_Z = 0.55;
 const YAW_SPIN = 0.28;
 
-export function KeeperPreview3D({ appearance }: KeeperPreview3DProps) {
+export function KeeperPreview3D({ appearance, hasteGrade = 1 }: KeeperPreview3DProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<THREE.Scene | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
@@ -114,7 +115,9 @@ export function KeeperPreview3D({ appearance }: KeeperPreview3DProps) {
         // EntityMesh3D: yaw = travel − π/2, lean x = −0.12
         keeper.rotation.x = -0.12;
         keeper.rotation.y = -Math.PI / 2 + yawRef.current * YAW_SPIN;
-        tickKeeperMesh(keeper, spinRef.current, 1.4, 0);
+        // Approximate deltaTime (60 FPS)
+        const deltaTime = 1 / 60;
+        tickKeeperMesh(keeper, spinRef.current, 1.4, 0, deltaTime);
       }
       renderer.render(scene, camera);
     };
@@ -152,6 +155,7 @@ export function KeeperPreview3D({ appearance }: KeeperPreview3DProps) {
       archetype: appearance.archetype,
       accents: appearance.accents,
       dnaSeed: appearance.dnaSeed,
+      hasteGrade, // For speed effect preview
     };
     const key = keeperAppearanceKey(meshAppearance);
     if (key === appearanceKeyRef.current && keeperRef.current) return;

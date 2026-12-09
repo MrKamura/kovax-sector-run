@@ -25,6 +25,15 @@ export const ASTEROID_GLB = {
   twoLobedLod1: "/assets/asteroids/glb/two_lobed_lod1.glb",
 } as const;
 
+/** Cosmic cell GLB model (generated via Blender script). */
+export const COSMIC_CELL_GLB = "/assets/keepers/cosmic_cell.glb";
+
+/** Lightning/electric tentacle GLB model. */
+export const KEEPER_LIGHTNING_GLB = "/assets/keepers/lightning.glb";
+
+/** Speed/haste effect GLB model. */
+export const KEEPER_SPEED_EFFECT_GLB = "/assets/keepers/speed_effect.glb";
+
 /** @deprecated Fantasy mob GLBs retired — enemies are procedural space meshes. */
 export const MOB_GLB = {} as const;
 
@@ -270,6 +279,237 @@ export function loadModelTemplate(url: string): Promise<THREE.Object3D | null> {
       }
     );
   });
+  pending.set(url, promise);
+  return promise;
+}
+
+/**
+ * Cyst GLB must stay translucent so the core/eye read through the shell.
+ * Do NOT convert the shell to opaque Lambert (asteroid path) — that hides the inside.
+ */
+function prepareCystGltf(root: THREE.Object3D): void {
+  root.traverse((obj) => {
+    const mesh = obj as THREE.Mesh;
+    if (!mesh.isMesh) return;
+
+    const name = mesh.name || "";
+    const prev = mesh.material;
+    const disposePrev = () => {
+      const list = Array.isArray(prev) ? prev : [prev];
+      for (const m of list) m?.dispose();
+    };
+
+    if (name.includes("Shell")) {
+      mesh.userData.cystPart = "shell";
+      mesh.material = new THREE.MeshPhysicalMaterial({
+        color: 0xc8e8ff,
+        transparent: true,
+        opacity: 0.42,
+        roughness: 0.28,
+        metalness: 0.08,
+        transmission: 0.55,
+        thickness: 0.55,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+    } else if (name.includes("Core")) {
+      mesh.userData.cystPart = "core";
+      mesh.material = new THREE.MeshStandardMaterial({
+        color: 0x8ef0ff,
+        emissive: 0x66d0ff,
+        emissiveIntensity: 1.35,
+        roughness: 0.12,
+        metalness: 0.28,
+        flatShading: true,
+      });
+    } else if (name.includes("Pupil")) {
+      mesh.userData.cystPart = "pupil";
+      mesh.material = new THREE.MeshLambertMaterial({
+        color: 0x0a0c10,
+        flatShading: true,
+      });
+    } else if (name.includes("Eye")) {
+      mesh.userData.cystPart = "eye";
+      mesh.material = new THREE.MeshStandardMaterial({
+        color: 0x8ce0ff,
+        emissive: 0x5ac8ff,
+        emissiveIntensity: 0.55,
+        roughness: 0.22,
+        metalness: 0.05,
+      });
+    } else if (name.includes("Bud")) {
+      mesh.userData.cystPart = "bud";
+      mesh.material = new THREE.MeshPhysicalMaterial({
+        color: 0xb4daf8,
+        transparent: true,
+        opacity: 0.62,
+        roughness: 0.35,
+        metalness: 0.1,
+        transmission: 0.25,
+        thickness: 0.25,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+    } else {
+      mesh.userData.cystPart = "other";
+      mesh.material = toLambert(
+        Array.isArray(prev) ? prev[0]! : prev
+      );
+      return;
+    }
+
+    disposePrev();
+  });
+}
+
+/**
+ * Load the speed/haste effect GLB model.
+ * Returns a cloned template ready for instantiation.
+ */
+export function loadKeeperSpeedEffectTemplate(): Promise<THREE.Object3D | null> {
+  const url = KEEPER_SPEED_EFFECT_GLB;
+  
+  const hit = templates.get(url);
+  if (hit) return Promise.resolve(hit);
+  
+  const inflight = pending.get(url);
+  if (inflight) return inflight;
+  
+  const promise = new Promise<THREE.Object3D | null>((resolve) => {
+    loader.load(
+      url,
+      (gltf) => {
+        const root = gltf.scene;
+        
+        // Normalize: center and scale to unit size
+        normalizeUnitCentered(root);
+        
+        // Convert materials to Lambert for performance
+        root.traverse((obj) => {
+          if ((obj as THREE.Mesh).isMesh) {
+            const mesh = obj as THREE.Mesh;
+            if (Array.isArray(mesh.material)) {
+              mesh.material = mesh.material.map((m) => toLambert(m));
+            } else {
+              mesh.material = toLambert(mesh.material);
+            }
+          }
+        });
+        
+        templates.set(url, root);
+        pending.delete(url);
+        resolve(root);
+      },
+      undefined,
+      (err) => {
+        console.error("Failed to load speed effect GLB:", err);
+        pending.delete(url);
+        resolve(null);
+      }
+    );
+  });
+  
+  pending.set(url, promise);
+  return promise;
+}
+
+/**
+ * Load the lightning/electric tentacle GLB model.
+ * Returns a cloned template ready for instantiation.
+ */
+export function loadKeeperLightningTemplate(): Promise<THREE.Object3D | null> {
+  const url = KEEPER_LIGHTNING_GLB;
+  
+  const hit = templates.get(url);
+  if (hit) return Promise.resolve(hit);
+  
+  const inflight = pending.get(url);
+  if (inflight) return inflight;
+  
+  const promise = new Promise<THREE.Object3D | null>((resolve) => {
+    loader.load(
+      url,
+      (gltf) => {
+        const root = gltf.scene;
+        
+        // Normalize: center and scale to unit size
+        normalizeUnitCentered(root);
+        
+        // Convert materials to Lambert for performance
+        root.traverse((obj) => {
+          if ((obj as THREE.Mesh).isMesh) {
+            const mesh = obj as THREE.Mesh;
+            if (Array.isArray(mesh.material)) {
+              mesh.material = mesh.material.map((m) => toLambert(m));
+            } else {
+              mesh.material = toLambert(mesh.material);
+            }
+          }
+        });
+        
+        templates.set(url, root);
+        pending.delete(url);
+        resolve(root);
+      },
+      undefined,
+      (err) => {
+        console.error("Failed to load lightning GLB:", err);
+        pending.delete(url);
+        resolve(null);
+      }
+    );
+  });
+  
+  pending.set(url, promise);
+  return promise;
+}
+
+/**
+ * Load the cosmic cell GLB model.
+ * Returns a cloned template ready for instantiation.
+ */
+export type CosmicCellTemplate = {
+  scene: THREE.Object3D;
+  animations: THREE.AnimationClip[];
+};
+
+export function loadCosmicCellTemplate(): Promise<CosmicCellTemplate | null> {
+  const url = COSMIC_CELL_GLB;
+  
+  const hit = templates.get(url);
+  if (hit) return Promise.resolve(hit as CosmicCellTemplate);
+  
+  const inflight = pending.get(url);
+  if (inflight) return inflight as Promise<CosmicCellTemplate | null>;
+  
+  const promise = new Promise<CosmicCellTemplate | null>((resolve) => {
+    loader.load(
+      url,
+      (gltf) => {
+        const root = gltf.scene;
+        
+        // Normalize: center and scale to unit size
+        normalizeUnitCentered(root);
+        prepareCystGltf(root);
+        
+        const template: CosmicCellTemplate = {
+          scene: root,
+          animations: gltf.animations || [],
+        };
+        
+        templates.set(url, template);
+        pending.delete(url);
+        resolve(template);
+      },
+      undefined,
+      (err) => {
+        console.error("Failed to load cosmic cell GLB:", err);
+        pending.delete(url);
+        resolve(null);
+      }
+    );
+  });
+  
   pending.set(url, promise);
   return promise;
 }

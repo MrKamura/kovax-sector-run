@@ -329,10 +329,12 @@ export function tickEnemyMesh(root: THREE.Object3D, spin: number): void {
   const anim = root.userData.enemyAnim as EnemyAnim | undefined;
   if (!anim) return;
   for (const o of anim.bob) {
+    if (!o || !o.userData) continue;
     if (o.userData.baseY == null) o.userData.baseY = o.position.y;
     o.position.y = (o.userData.baseY as number) + Math.sin(spin * 2.2 + o.id) * 0.035;
   }
   for (const o of anim.spin) {
+    if (!o || !o.userData) continue;
     if (o.userData.baseScale == null) o.userData.baseScale = o.scale.clone();
     const base = o.userData.baseScale as THREE.Vector3;
     const k = 1 + Math.sin(spin * 1.6) * 0.04;
@@ -340,6 +342,7 @@ export function tickEnemyMesh(root: THREE.Object3D, spin: number): void {
     o.scale.set(base.x * k, base.y * k, base.z * k);
   }
   for (const o of anim.pulse) {
+    if (!o || !o.userData) continue;
     if (o.userData.baseScale == null) o.userData.baseScale = o.scale.clone();
     const base = o.userData.baseScale as THREE.Vector3;
     const k = 1 + Math.sin(spin * 3.4) * 0.12;

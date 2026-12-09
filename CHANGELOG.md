@@ -15,6 +15,21 @@ When shipping a release: bump `package.json` `version`, add a section here, upda
 
 ## [Unreleased]
 
+### Changed
+
+- **Renamed "cyst" → "cosmic cell"**: Updated terminology across codebase to reflect cosmic life-form theme. Renamed `buildCyst` → `buildCosmicCell`, `preloadKeeperCystGlb` → `preloadCosmicCellGlb`, `loadKeeperCystTemplate` → `loadCosmicCellTemplate`. Updated GLB file to `cosmic_cell.glb`.
+- **Base cosmic cell GLB**: Rewrote `scripts/blender_generate_cosmic_cell.py` as a minimal sealed starter form (shell + core + eye + six named `CystBud_*` attachment points). Removed veins/crystal clutter so later evolution tiers can grow complexity off the buds. Regenerated `public/assets/keepers/cosmic_cell.glb`.
+- **Cosmic cell GLB transparency**: Stop converting the shell to opaque Lambert on load. `prepareCystGltf` assigns MeshPhysical shell/buds (transmission + low opacity) and emissive core/eye; `buildCosmicCell` clones mats per instance and tints by `cystPart` so the core stays visible through the membrane.
+- **Cosmic cell anatomy**: Added animated jaw (opens on attack with teeth), multiple eyes (5 eyes with blink animation and subtle look-around movement), and segmented tail (wags when moving, tapers to crystal tip). All elements are procedurally generated and work with both GLB and fallback paths.
+- **Blender GLB model updated**: Created `scripts/blender_generate_cosmic_cell.py` that generates GLB model with jaw (5 teeth), 5 eyes (with pupils and highlights), segmented tail (4 segments + crystal tip), and 6 buds. Model exports to `public/assets/keepers/cosmic_cell.glb`.
+- **3D model generation docs**: Added `docs/3d-model-generation.md` with instructions for generating cosmic cell, lightning, and speed effect models via Blender.
+- **Haste accent redesigned**: Replaced complex speed effects with **smooth translucent trail** behind the body. Grade 1-5 controls: trail length (0.6-1.4), width (0.075-0.135), opacity (0.33-0.65), segments (8-16 for smoothness). Uses elongated spheres for smooth appearance. Trail fades in/out with eased movement speed, subtle flickering (±15%), gentle wave animation, and scale pulsing.
+
+### Fixed
+
+- Cosmic cell GLB looked solid/opaque in Arena3D — inside core and eye were unreadable.
+- **Dev tab reload loop**: disabled PWA service worker in `yarn dev` (`devOptions.enabled: false`) and gated `registerSW` auto-reload to production so `onNeedRefresh` no longer reloads the page right after launch.
+
 ### Added
 
 - **Push notification UI**: Lobby info card for managing browser push notifications. Shows permission status (Не включены / Разрешены / Включены / Заблокированы) with contextual buttons to enable, subscribe, or unsubscribe. Integrated with retention slice (`pushPermission`, `pushSubscribed`, `pushLoading` state + `requestPushPermission`, `subscribePush`, `unsubscribePush`, `loadPushState` actions). Uses `src/lib/pushNotifications.ts` helpers with dynamic imports. CSS state classes (`.pushGranted`, `.pushDenied`, `.pushDefault`) for future color-coded status display.
@@ -35,6 +50,7 @@ When shipping a release: bump `package.json` `version`, add a section here, upda
 - **Passive white sector**: Enemies in level 1 (white) sector no longer auto-attack. They only become aggressive after the player attacks them first. Other sectors remain unchanged.
 - **Enhanced cyst graphics**: Added procedural texture (veins, bioluminescent spots), breathing animation, micro-movements when idle, and fresnel edge glow effect for more organic appearance.
 - **Simplified starfield**: Removed complex effects (nebulae, galaxies, black holes, twinkle animation). Now uses simple Poisson-like star distribution with realistic colors for a cleaner, more performant space background.
+- **Minimalist cyst redesign**: Simplified tier 1 (cyst) to clean, high-quality minimal design — single shell, glowing core, central eye. Removed complex layers (veins, crystals, filaments, fresnel). Created visual evolution roadmap for progressive complexity as player develops skills, base, and inventory.
 - **Energy bar HUD**: Added energy bar above player head (blue/cyan, thinner than HP bar). Shows current/max energy from `player.resources.scrap`. Updates in real-time as energy is consumed.
 - **Lightning tentacles**: VERY THIN electric arcs (radius 0.4–1.2) with jagged motion, random jitter, white-blue core, electric blue/violet glow, rapid strobing (60Hz), sprite-based spark particles (10–21) with additive glow + 2–4 branching side arcs. Lightning crack sound on attack.
 - **Enhanced whip visuals**: Very angular curves (tension 0.08), ultra-thin radius, opaque (0.99), intense emissive (3.5–6.7), procedural spark sprites with rays/halo, branching discharge arcs, electric crack SFX.

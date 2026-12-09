@@ -16,11 +16,11 @@
 ## PWA
 
 - **Plugin:** `vite-plugin-pwa` (Workbox `generateSW`), config in `vite.config.mts`
-- **Register:** `virtual:pwa-register` in `src/main.tsx` — auto-update on refresh
+- **Register:** `virtual:pwa-register` in `src/main.tsx` — **production only**; `onNeedRefresh` → auto reload
 - **Manifest:** generated from Vite config; icons in `public/` (placeholder PNGs)
 - **Icon generator:** `node scripts/generate-pwa-icons.js` — creates solid-color placeholder PNGs; replace with real art later
 - **Offline:** precaches all JS/CSS/HTML/images; API calls use NetworkFirst (5-min cache); `/api` and `/ws` are excluded from navigate fallback
-- **Dev:** PWA enabled in dev mode (`devOptions.enabled: true`) for testing
+- **Dev:** PWA / service worker **off** (`devOptions.enabled: false`) — SW auto-update was reloading the tab after launch and fighting Vite HMR
 
 ## Orchestration
 

@@ -49,6 +49,7 @@ export function KeeperEvolutionPanel({
   const [appearance, setAppearance] = useState<KeeperAppearance | null>(currentAppearance);
   const [isDirty, setIsDirty] = useState(false);
   const [previewLevel, setPreviewLevel] = useState<number>(1);
+  const [hasteGrade, setHasteGrade] = useState<number>(1);
 
   const player = useGameStore((s) => s.player);
   const user = useGameStore((s) => s.user);
@@ -153,7 +154,7 @@ export function KeeperEvolutionPanel({
           </p>
 
           {/* 3D Preview */}
-          <KeeperPreview3D appearance={appearance} />
+          <KeeperPreview3D appearance={appearance} hasteGrade={hasteGrade} />
 
           {/* Size Tier */}
           <div className={styles.menuRow}>
@@ -265,6 +266,23 @@ export function KeeperEvolutionPanel({
               ))}
             </div>
           </div>
+
+          {/* Haste Grade (for preview) */}
+          {appearance.accents.includes("haste") && (
+            <div className={styles.menuRow}>
+              <span className={styles.menuLabel}>
+                Грейд скорости: {hasteGrade}
+              </span>
+              <input
+                className={styles.menuSlider}
+                type="range"
+                min={1}
+                max={5}
+                value={hasteGrade}
+                onChange={(e) => setHasteGrade(Number(e.target.value))}
+              />
+            </div>
+          )}
 
           {/* DNA Seed */}
           <div className={styles.menuRow}>

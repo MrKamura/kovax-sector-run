@@ -13,7 +13,7 @@ import {
   KEEPER_SIZE_TIER_LABELS,
   isMonsterForm,
 } from "../../server/game/shared/keeperAppearance";
-import { keeperAppearanceKey } from "./Arena3D/createKeeperMesh";
+import { keeperAppearanceKey, preloadCosmicCellGlb, preloadKeeperLightningGlb, preloadKeeperSpeedEffectGlb } from "./Arena3D/createKeeperMesh";
 import { GAME_TITLE } from "@/constants";
 import styles from "@/page.module.css";
 
@@ -71,6 +71,11 @@ export function LobbyScreen({ onPlay }: LobbyScreenProps) {
     void claimLoginReward(); // Auto-claim daily reward
     void loadPushState();
     void loadBase();
+    
+    // Preload GLB models for cosmic form preview
+    void preloadCosmicCellGlb();
+    void preloadKeeperLightningGlb();
+    void preloadKeeperSpeedEffectGlb();
   }, []);
 
   const unlockedCount = achievements.filter(a => a.unlocked).length;

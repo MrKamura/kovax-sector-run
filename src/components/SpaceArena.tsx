@@ -6,6 +6,7 @@ import {
   attachArena3DView,
   isArena3DEnabled,
 } from "./Arena3D";
+import { preloadCosmicCellGlb, preloadKeeperLightningGlb, preloadKeeperSpeedEffectGlb } from "./Arena3D/createKeeperMesh";
 
 type SpaceArenaProps = {
   paused?: boolean;
@@ -34,6 +35,13 @@ const SpaceArena = ({ paused = false }: SpaceArenaProps) => {
       parent.style.position = "relative";
 
       if (arena3d) {
+        // Preload GLB models before starting
+        await Promise.all([
+          preloadCosmicCellGlb(),
+          preloadKeeperLightningGlb(),
+          preloadKeeperSpeedEffectGlb(),
+        ]);
+        
         arena3dView = new Arena3DView(parent);
         arena3dRef.current = arena3dView;
         attachArena3DView(arena3dView);

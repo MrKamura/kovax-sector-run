@@ -345,7 +345,10 @@ export class GameGateway {
       const allActiveQuests = await quest.getAllActiveQuests(user.id, assignedSector.id);
       const sectorName = sectorService.getSectorDisplayName(assignedSector);
       
+      console.log(`[Quest] User ${user.id} entering sector ${assignedSector.id}, found ${allActiveQuests.length} active quests`);
+      
       if (allActiveQuests.length > 0) {
+        console.log(`[Quest] Found ${allActiveQuests.length} existing active quests for user ${user.id}:`, allActiveQuests.map(q => ({id: q.id, type: q.questType})));
         // Отправляем все активные квесты
         for (const activeQuest of allActiveQuests) {
           const questWithName = { ...activeQuest, sectorName };
@@ -357,18 +360,6 @@ export class GameGateway {
             available: true,
           }));
         }
-      } else {
-        // Если активных квестов нет, отправляем информацию о секторе
-        const questInfo = await quest.getQuestInfo(user.id, assignedSector.id);
-        ws.send(JSON.stringify({
-          type: "quest_progress",
-          quest: null,
-          available: questInfo.available,
-          sectorId: assignedSector.id,
-          sectorName: sectorName,
-          completedAt: questInfo.completedAt,
-          timeUntilReset: questInfo.timeUntilReset,
-        }));
       }
     } catch (err) {
       console.error("Failed to load quests:", err);

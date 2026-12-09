@@ -600,7 +600,9 @@ export class EntityMesh3D {
       this.root.rotation.x = -0.12;
       this.root.position.y = lift + Math.sin(this.spin * 1.8) * 2;
       if (this.keeperRoot) {
-        tickKeeperMesh(this.keeperRoot, this.spin, this.moveSpeed, attackLean);
+        // Approximate deltaTime (60 FPS)
+        const deltaTime = 1 / 60;
+        tickKeeperMesh(this.keeperRoot, this.spin, this.moveSpeed, attackLean, deltaTime);
       }
     }
   }

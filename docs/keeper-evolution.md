@@ -1,6 +1,6 @@
 # Keeper evolution (visual identity)
 
-Everyone starts as the same sealed **cyst**. Later stages unfold that one organism — ribbons, a crystal crown, a spindle, a cracked relic, then a rift. They are not Earth animals. Lobby preview uses the same mesh + arena camera tilt. Look and size evolve from **level**, **mutation skill levels**, and **playstyle**. A stable **`dnaSeed`** (hash of `userId`) biases proportions so two players at the same stage still look different. Cosmetics only — no hidden combat power from appearance.
+Everyone starts as the same sealed **cosmic cell**. Later stages unfold that one organism — ribbons, a crystal crown, a spindle, a cracked relic, then a rift. They are not Earth animals. Lobby preview uses the same mesh + arena camera tilt. Look and size evolve from **level**, **mutation skill levels**, and **playstyle**. A stable **`dnaSeed`** (hash of `userId`) biases proportions so two players at the same stage still look different. Cosmetics only — no hidden combat power from appearance.
 
 ## Phases
 
@@ -29,8 +29,8 @@ The appearance is automatically synced to the server via `refreshPresenceAppeara
 
 | sizeTier | Level | Form |
 |----------|-------|------|
-| 1 | 1–2 | **Cyst** — sealed crystal, six buds, one eye |
-| 2 | 3–8 | **Sprout** — the cyst cracks: forward crystal, two membrane ribbons |
+| 1 | 1–2 | **Cosmic cell** — sealed membrane, glowing core, six buds, one eye (`public/assets/keepers/cosmic_cell.glb` from `scripts/blender_generate_cosmic_cell.py`; `prepareCystGltf` keeps shell Physical/transmission — not Lambert; procedural fallback in `createKeeperMesh`) |
+| 2 | 3–8 | **Sprout** — the cell cracks: forward crystal, two membrane ribbons |
 | 3 | 9–19 | **Crown** — buds open into a radial crystal crown |
 | 4 | 20–39 | **Spindle** — the crown stretches into a ribbed hull with a prow |
 | 5 | 40–99 | **Relic** — the same spindle, cracked, with a second crystal and hooks |

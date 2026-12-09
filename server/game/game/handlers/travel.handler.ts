@@ -449,14 +449,19 @@ export class TravelHandler {
       } else if (socks) {
         // Если активных квестов нет, отправляем информацию о секторе
         const questInfo = await services.quest.getQuestInfo(userId, targetSector.id);
+        const pvpQuestInfo = await services.quest.getQuestInfo(userId, targetSector.id, "pvp_kills");
         const payload = JSON.stringify({
           type: "quest_progress",
           quest: null,
-          available: questInfo.available,
+          available: questInfo.available || pvpQuestInfo.available,
           sectorId: targetSector.id,
           sectorName: sectorName,
-          completedAt: questInfo.completedAt,
-          timeUntilReset: questInfo.timeUntilReset,
+          completedAt: questInfo.completedAt || pvpQuestInfo.completedAt,
+          timeUntilReset: questInfo.timeUntilReset || pvpQuestInfo.timeUntilReset,
+          questInfo: {
+            mob_kills: questInfo,
+            pvp_kills: pvpQuestInfo,
+          },
         });
         for (const s of socks) {
           if (s.readyState === 1) {

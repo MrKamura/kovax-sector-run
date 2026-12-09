@@ -63,8 +63,9 @@ export default defineConfig({
           },
         ],
       },
+      // SW in yarn dev fights Vite HMR (onNeedRefresh → full reload). Prod build only.
       devOptions: {
-        enabled: true, // Enable PWA in dev mode for testing
+        enabled: false,
       },
     }),
   ],

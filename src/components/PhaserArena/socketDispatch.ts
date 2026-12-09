@@ -1,5 +1,6 @@
 import { gameStore } from "@/store/gameStore";
 import { parseSocketMessage, type SocketMessage } from "./socketSchemas";
+import type { DailyQuest } from "../../store/slices/uiSlice";
 import type Phaser from "phaser";
 
 /**
@@ -357,6 +358,43 @@ function handleQuestProgressMessage(
   
   const quest = msg.quest;
   
+  // If message contains activeQuests array, update the entire list
+  if (msg.activeQuests && Array.isArray(msg.activeQuests)) {
+    console.log("[Quest] Updating activeQuests from message:", msg.activeQuests);
+    const now = Date.now();
+    const quests = msg.activeQuests.map((q: any) => ({
+      id: q.id,
+      sectorId: q.sectorId,
+      sectorName: q.sectorName,
+      questType: q.questType,
+      killsRequired: q.killsRequired,
+      killsCompleted: q.killsCompleted,
+      timeLimitMinutes: q.timeLimitMinutes,
+      startedAt: q.startedAt,
+      expiresAt: q.expiresAt,
+      completedAt: q.completedAt,
+      rewardExp: q.rewardExp,
+      rewardTokens: q.rewardTokens,
+      failedAt: q.failedAt ?? null,
+      timeRemaining: Math.max(0, q.expiresAt - now),
+    }));
+    gameStore.getState().setActiveQuests(quests);
+    console.log("[Quest] Updated activeQuests:", quests);
+  }
+  
+  // Update sector quest info if present
+  if (msg.questInfo) {
+    console.log("[Quest] Updating sector quest info:", msg.questInfo);
+    const sectorQuestInfo = {
+      sectorId: msg.sectorId || "",
+      sectorName: msg.sectorName || "",
+      available: msg.questInfo.mob_kills?.available || msg.questInfo.pvp_kills?.available || false,
+      completedAt: msg.questInfo.mob_kills?.completedAt || msg.questInfo.pvp_kills?.completedAt || null,
+      timeUntilReset: msg.questInfo.mob_kills?.timeUntilReset || msg.questInfo.pvp_kills?.timeUntilReset || null,
+    };
+    gameStore.getState().setCurrentSectorQuestInfo(sectorQuestInfo);
+  }
+  
   if (quest && !msg.error) {
     const exp = quest.killsCompleted / quest.killsRequired;
     const tokens = (exp * quest.rewardExp * 0.05) + (quest.killsCompleted * 0.2);
@@ -365,6 +403,8 @@ function handleQuestProgressMessage(
     const isForCurrentSector = currentSectorId ? currentSectorId === quest.sectorId : true;
     
     if (isForCurrentSector) {
+      console.log("[Quest] Received quest_progress:", quest);
+      
       const sectorAvailable = msg.available !== undefined ? msg.available : true;
       
       const sectorQuestInfo = {
@@ -376,6 +416,37 @@ function handleQuestProgressMessage(
       };
       
       gameStore.getState().setCurrentSectorQuestInfo(sectorQuestInfo);
+      
+      // Add quest to activeQuests if not already there
+      const currentQuests = gameStore.getState().activeQuests;
+      console.log("[Quest] Current activeQuests:", currentQuests);
+      
+      const exists = currentQuests.some((q) => q.id === quest.id);
+      console.log("[Quest] Quest already exists?", exists);
+      
+      if (!exists && quest.completedAt === null) {
+        console.log("[Quest] Adding new quest to activeQuests");
+        // Convert to DailyQuest type
+        const now = Date.now();
+        const dailyQuest: DailyQuest = {
+          id: quest.id,
+          sectorId: quest.sectorId,
+          sectorName: quest.sectorName,
+          questType: quest.questType,
+          killsRequired: quest.killsRequired,
+          killsCompleted: quest.killsCompleted,
+          timeLimitMinutes: quest.timeLimitMinutes,
+          startedAt: quest.startedAt,
+          expiresAt: quest.expiresAt,
+          completedAt: quest.completedAt,
+          rewardExp: quest.rewardExp,
+          rewardTokens: quest.rewardTokens,
+          failedAt: quest.failedAt ?? null,
+          timeRemaining: Math.max(0, quest.expiresAt - now),
+        };
+        gameStore.getState().setActiveQuests([...currentQuests, dailyQuest]);
+        console.log("[Quest] Updated activeQuests:", gameStore.getState().activeQuests);
+      }
     }
   } else if (msg.error) {
     console.error("[Quest] Error:", msg.error);
